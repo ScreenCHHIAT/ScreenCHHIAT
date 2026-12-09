@@ -1,0 +1,49 @@
+appId: com.screenchhiat.app
+productName: ScreenCHHIAT
+copyright: Copyright © 2026 ScreenHIT Contributors
+directories:
+  output: release
+  buildResources: assets
+afterPack: scripts/after-pack-mac.cjs
+files:
+  - dist/**/*
+  - assets/**/*
+  - package.json
+extraResources:
+  - from: native/bin
+    to: bin
+    filter:
+      - "**/*"
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+  icon: assets/icon.ico
+  signAndEditExecutable: false
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+mac:
+  target:
+    - target: dmg
+      arch:
+        - arm64
+        - x64
+  artifactName: "${productName}-${version}-${arch}.${ext}"
+  category: public.app-category.utilities
+  icon: assets/icon.png
+  hardenedRuntime: false
+  gatekeeperAssess: false
+dmg:
+  title: ScreenCHHIAT
+linux:
+  target:
+    - AppImage
+    - deb
+  category: Utility

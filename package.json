@@ -1,0 +1,40 @@
+{
+  "name": "screenchhiat",
+  "version": "1.0.0",
+  "description": "ScreenCHHIAT－Screen Cross-platform Hotkey Hub Input Action Toggle. Cross-platform display brightness and DDC/CI input controls with global hotkeys, cycles, and multi-monitor scenes.",
+  "main": "dist/main/main/index.js",
+  "author": "ScreenHIT Contributors",
+  "license": "MIT",
+  "scripts": {
+    "dev:renderer": "vite",
+    "dev:main": "tsc -p tsconfig.main.json --watch",
+    "dev": "concurrently -k \"npm:dev:renderer\" \"tsc -p tsconfig.main.json && electron .\"",
+    "build:renderer": "vite build",
+    "build:main": "tsc -p tsconfig.main.json",
+    "build:native:win": "powershell -ExecutionPolicy Bypass -File native/win/build-win.ps1",
+    "build:native:mac": "bash native/mac/build-mac.sh",
+    "build:icons": "node scripts/generate-icons.mjs",
+    "build": "npm run build:renderer && npm run build:main",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.main.json --noEmit",
+    "test": "vitest run",
+    "pack": "npm run build && electron-builder --win --dir",
+    "dist:win": "npm run build && electron-builder --win",
+    "dist:mac": "npm run build && electron-builder --mac",
+    "dist:linux": "npm run build && electron-builder --linux AppImage deb"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/react": "^19.0.1",
+    "@types/react-dom": "^19.0.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "concurrently": "^9.1.0",
+    "electron": "^35.1.2",
+    "electron-builder": "^25.1.8",
+    "lucide-react": "^0.469.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "typescript": "^5.7.3",
+    "vite": "^6.0.7",
+    "vitest": "^2.1.8"
+  }
+}

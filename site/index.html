@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ScreenCHHIAT－Screen Cross-platform Hotkey Hub Input Action Toggle</title>
+    <meta
+      name="description"
+      content="Control display brightness and monitor inputs with global hotkeys on macOS, Windows, and Linux. Supports DDC/CI VCP brightness and input switching, cycles, and multi-monitor scenes."
+    />
+    <link rel="icon" href="assets/logo.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="container topbar-inner">
+        <a class="brand" href="#top">
+          <img src="assets/logo.svg" alt="ScreenCHHIAT logo" width="32" height="32" />
+          <span>ScreenCHHIAT－Screen Cross-platform Hotkey Hub Input Action Toggle</span>
+        </a>
+        <nav class="nav-links">
+          <a href="#demo">Live Demo</a>
+          <a href="#features">Features</a>
+          <a href="#catalog">Input Catalog</a>
+          <a href="#compatibility">DDC/CI Guide</a>
+          <a
+            class="btn btn-sm btn-outline"
+            href="https://github.com/ngoohebi/ScreenCHHIAT"
+            target="_blank"
+            rel="noreferrer"
+          >
+            GitHub
+          </a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="top">
+      <section class="hero">
+        <div class="container hero-grid">
+          <div class="hero-copy">
+            <div class="eyebrow">macOS · Windows · Linux · Open Source · Native Display Controls</div>
+            <h1>Control Display Brightness and Inputs.</h1>
+            <p class="lead">
+              Stop reaching behind your monitor for tiny OSD joysticks.
+              <strong>ScreenCHHIAT－Screen Cross-platform Hotkey Hub Input Action Toggle</strong> lives quietly in your macOS Menu Bar or
+              Windows or Linux System Tray, adjusts built-in and external display brightness, and switches DDC/CI
+              monitor inputs across HDMI, DisplayPort, USB-C, Thunderbolt, and vendor-specific VCP codes.
+            </p>
+            <div class="cta-row">
+              <a
+                class="btn btn-primary"
+                href="https://github.com/ngoohebi/ScreenCHHIAT/releases/latest"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Download for Windows (.exe)
+              </a>
+              <a
+                class="btn btn-secondary"
+                href="https://github.com/ngoohebi/ScreenCHHIAT/releases/latest"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Download for macOS (.dmg)
+              </a>
+              <a
+                class="btn btn-outline"
+                href="https://github.com/ngoohebi/ScreenCHHIAT/releases/latest"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Download for Linux (AppImage / deb)
+              </a>
+              <a
+                class="btn btn-outline"
+                href="https://github.com/ngoohebi/ScreenCHHIAT"
+                target="_blank"
+                rel="noreferrer"
+              >
+                View Source
+              </a>
+            </div>
+            <div class="hero-meta">
+              <span>✓ Starts at OS login by default</span>
+              <span>✓ Apple Silicon + Intel Mac</span>
+              <span>✓ Windows 10 / 11 and Linux</span>
+            </div>
+          </div>
+
+          <div class="demo-panel" id="demo">
+            <div class="demo-header">
+              <span>Interactive Desk Simulator</span>
+              <span class="badge">Live OSD Preview</span>
+            </div>
+
+            <div class="monitors-stage">
+              <div class="sim-monitor" id="sim-mon-1">
+                <div class="sim-bezel">
+                  <div class="sim-screen">
+                    <div class="sim-mon-label">Monitor 1 · ASUS ROG Swift OLED PG32UCDM</div>
+                    <div class="sim-active-input" id="sim-mon-1-input">DisplayPort 1 (0x0F)</div>
+                    <div class="sim-host" id="sim-mon-1-host">Source: Gaming PC</div>
+                  </div>
+                </div>
+                <div class="sim-stand"></div>
+              </div>
+
+              <div class="sim-monitor" id="sim-mon-2">
+                <div class="sim-bezel">
+                  <div class="sim-screen">
+                    <div class="sim-mon-label">Monitor 2 · BenQ PD3225U</div>
+                    <div class="sim-active-input" id="sim-mon-2-input">HDMI 1 (0x11)</div>
+                    <div class="sim-host" id="sim-mon-2-host">Source: Console / Dock</div>
+                  </div>
+                </div>
+                <div class="sim-stand"></div>
+              </div>
+            </div>
+
+            <div class="sim-controls">
+              <button type="button" class="sim-key" data-action="dp1">
+                <kbd>Ctrl+Alt+1</kbd>
+                <span>Mon 1 → DP 1</span>
+              </button>
+              <button type="button" class="sim-key" data-action="usbc">
+                <kbd>Ctrl+Alt+2</kbd>
+                <span>Mon 1 → USB-C</span>
+              </button>
+              <button type="button" class="sim-key" data-action="cycle">
+                <kbd>Ctrl+Alt+T</kbd>
+                <span>Cycle Mon 1</span>
+              </button>
+              <button type="button" class="sim-key sim-key-accent" data-action="scene-work">
+                <kbd>Ctrl+Alt+W</kbd>
+                <span>Scene: All Work</span>
+              </button>
+              <button type="button" class="sim-key sim-key-accent" data-action="scene-game">
+                <kbd>Ctrl+Alt+G</kbd>
+                <span>Scene: Dual PC/Console</span>
+              </button>
+            </div>
+
+            <div class="sim-osd" id="sim-osd" aria-live="polite">
+              <div>
+                <div class="sim-osd-title" id="sim-osd-title">DisplayPort 1</div>
+                <div class="sim-osd-sub" id="sim-osd-sub">ASUS ROG Swift OLED PG32UCDM</div>
+              </div>
+              <span class="sim-osd-badge" id="sim-osd-badge">0x0F</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="features">
+        <div class="container">
+          <div class="section-head">
+            <h2>Built for Multi-Computer Desks</h2>
+            <p>Everything you need to jump between Mac, Windows PC, Linux workstation, and consoles without touching monitor buttons.</p>
+          </div>
+
+          <div class="feature-grid">
+            <article class="feature-card">
+              <h3>Display Brightness</h3>
+              <p>Adjust external monitor brightness over DDC/CI and built-in panel brightness through available native OS controls. Restore saved levels only when you choose.</p>
+            </article>
+            <article class="feature-card">
+              <h3>Per-Input Global Hotkeys</h3>
+              <p>Bind any system-wide accelerator (e.g. <code>Ctrl+Alt+1</code> or <code>Cmd+Opt+1</code>) directly to HDMI, DisplayPort, USB-C, or custom VCP codes.</p>
+            </article>
+            <article class="feature-card">
+              <h3>Cycle / Toggle Shortcuts</h3>
+              <p>Use a single hotkey to bounce between 2 or more inputs on a display. Reads the active VCP <code>0x60</code> input so it always advances cleanly.</p>
+            </article>
+            <article class="feature-card">
+              <h3>Multi-Monitor Scenes</h3>
+              <p>Switch your entire dual- or triple-monitor desk in one keypress—move every monitor to USB-C for work, or back to DisplayPort + HDMI after hours.</p>
+            </article>
+            <article class="feature-card">
+              <h3>BetterDisplay-Style Input Catalog</h3>
+              <p>Includes standard MCCS VCP <code>0x60</code> inputs plus Dell, LG (<code>0xD0–0xD2</code>), Samsung, BenQ, ASUS, and 16-bit <code>0x01xx</code> vendor quirks.</p>
+            </article>
+            <article class="feature-card">
+              <h3>Tray-First &amp; Auto-Start</h3>
+              <p>Launches silently minimized to your Menu Bar or System Tray at OS login by default. Click the tray icon anytime for instant radio-button switching.</p>
+            </article>
+            <article class="feature-card">
+              <h3>Non-Intrusive OSD Toast</h3>
+              <p>A click-through, always-on-top glass pill confirms the switched monitor, input name, and hex code—with configurable duration or instant toggle off.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section section-alt" id="catalog">
+        <div class="container">
+          <div class="section-head">
+            <h2>BetterDisplay-Style Input Source Reference</h2>
+            <p>Filter MCCS VCP <code>0x60</code> input values and common vendor-specific codes supported out of the box.</p>
+          </div>
+
+          <div class="catalog-controls">
+            <input
+              type="search"
+              id="catalog-search"
+              class="search-input"
+              placeholder="Search HDMI, USB-C, ASUS, BenQ, MSI…"
+            />
+            <div class="filter-pills" id="catalog-filters">
+              <button type="button" class="pill-btn active" data-cat="ALL">All</button>
+              <button type="button" class="pill-btn" data-cat="DisplayPort">DisplayPort</button>
+              <button type="button" class="pill-btn" data-cat="HDMI">HDMI</button>
+              <button type="button" class="pill-btn" data-cat="USB-C / Thunderbolt">USB-C / TB</button>
+              <button type="button" class="pill-btn" data-cat="DVI">DVI</button>
+              <button type="button" class="pill-btn" data-cat="VGA / Analog">VGA</button>
+              <button type="button" class="pill-btn" data-cat="Vendor / Custom">Vendor / Quirks</button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="ref-table">
+              <thead>
+                <tr>
+                  <th>Hex Code</th>
+                  <th>Category</th>
+                  <th>Input Name</th>
+                  <th>Vendor / Compatibility Notes</th>
+                </tr>
+              </thead>
+              <tbody id="catalog-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="compatibility">
+        <div class="container">
+          <div class="section-head">
+            <h2>DDC/CI Setup &amp; Compatibility Guide</h2>
+            <p>Quick checklist to ensure reliable input switching on every monitor.</p>
+          </div>
+
+          <div class="guide-grid">
+            <div class="guide-card">
+              <h3>1. Enable DDC/CI in Monitor OSD</h3>
+              <p>Most Dell, LG, ASUS, BenQ, and Gigabyte monitors ship with DDC/CI enabled, while some models put it under <em>Others</em> or <em>System → DDC/CI → On</em>.</p>
+            </div>
+            <div class="guide-card">
+              <h3>2. Hardware &amp; Cable Notes</h3>
+              <ul>
+                <li><strong>Windows:</strong> Uses native <code>dxva2.dll</code> directly over DisplayPort, HDMI, and USB-C Alt-Mode.</li>
+                <li><strong>macOS Apple Silicon:</strong> Uses native <code>IOAVService</code> I2C. Note: the built-in HDMI port on M1/M2 base Mac mini / MacBook Pro 14" sometimes restricts DDC; USB-C / DisplayPort works best.</li>
+                <li><strong>macOS Intel:</strong> Uses native IOKit framebuffer I2C (<code>IOI2CSendRequest</code>).</li>
+              </ul>
+            </div>
+            <div class="guide-card">
+              <h3>3. Vendor Quirks &amp; macOS Gatekeeper</h3>
+              <p>If your monitor ignores standard <code>0x1B</code> for USB-C, try <code>0x19</code> (LG/Samsung), <code>0x1C</code> (ASUS/MSI), <code>0xD0–0xD2</code> (LG DualUp/UltraFine), or custom hex. On macOS, if Gatekeeper blocks an un-notarized GitHub download, run <code>xattr -cr /Applications/ScreenCHHIAT.app</code> once in Terminal.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="container footer-inner">
+        <span>ScreenCHHIAT－Screen Cross-platform Hotkey Hub Input Action Toggle · MIT License</span>
+        <div class="footer-links">
+          <a href="https://github.com/ngoohebi/ScreenCHHIAT" target="_blank" rel="noreferrer">GitHub Repository</a>
+          <a href="https://github.com/ngoohebi/ScreenCHHIAT/releases" target="_blank" rel="noreferrer">Releases</a>
+          <a href="https://github.com/ngoohebi/ScreenCHHIAT/issues" target="_blank" rel="noreferrer">Report an Issue</a>
+        </div>
+      </div>
+    </footer>
+
+    <script src="script.js"></script>
+  </body>
+</html>
