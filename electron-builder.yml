@@ -43,6 +43,7 @@ mac:
 dmg:
   title: ScreenCHHIAT
 linux:
+  maintainer: ScreenCHHIAT Maintainers
   target:
     - AppImage
     - deb
