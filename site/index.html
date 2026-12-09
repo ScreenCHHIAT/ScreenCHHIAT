@@ -6,7 +6,7 @@
     <title>ScreenCHHIAT－Screen Cross-platform Hotkey Hub Input Action Toggle</title>
     <meta
       name="description"
-      content="Control display brightness and monitor inputs with global hotkeys on macOS, Windows, and Linux. Supports DDC/CI VCP brightness and input switching, cycles, and multi-monitor scenes."
+      content="Adjust built-in and external display brightness, and switch DDC/CI monitor inputs on macOS, Windows, and Linux. Configure global hotkeys and input cycles, with multi-monitor scenes."
     />
     <link rel="icon" href="assets/logo.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="styles.css" />
@@ -43,9 +43,9 @@
             <h1>Control Display Brightness and Inputs.</h1>
             <p class="lead">
               Stop reaching behind your monitor for tiny OSD joysticks.
-              <strong>ScreenCHHIAT－Screen Cross-platform Hotkey Hub Input Action Toggle</strong> lives quietly in your macOS Menu Bar or
-              Windows or Linux System Tray, adjusts built-in and external display brightness, and switches DDC/CI
-              monitor inputs across HDMI, DisplayPort, USB-C, Thunderbolt, and vendor-specific VCP codes.
+              <strong>ScreenCHHIAT－Screen Cross-platform Hotkey Hub Input Action Toggle</strong> lives in your macOS Menu Bar or Windows/Linux System Tray.
+              Adjust built-in and external display brightness, and switch DDC/CI monitor inputs across HDMI,
+              DisplayPort, USB-C, Thunderbolt, and vendor-specific VCP codes.
             </p>
             <div class="cta-row">
               <a
@@ -82,7 +82,7 @@
               </a>
             </div>
             <div class="hero-meta">
-              <span>✓ Starts at OS login by default</span>
+              <span>✓ Login autostart on macOS and Windows</span>
               <span>✓ Apple Silicon + Intel Mac</span>
               <span>✓ Windows 10 / 11 and Linux</span>
             </div>
@@ -182,7 +182,7 @@
             </article>
             <article class="feature-card">
               <h3>Tray-First &amp; Auto-Start</h3>
-              <p>Launches silently minimized to your Menu Bar or System Tray at OS login by default. Click the tray icon anytime for instant radio-button switching.</p>
+              <p>Can launch minimized at login on macOS and Windows. Use the Menu Bar/System Tray menu to switch inputs, or open Screen Controls for display brightness.</p>
             </article>
             <article class="feature-card">
               <h3>Non-Intrusive OSD Toast</h3>
@@ -251,6 +251,7 @@
                 <li><strong>Windows:</strong> Uses native <code>dxva2.dll</code> directly over DisplayPort, HDMI, and USB-C Alt-Mode.</li>
                 <li><strong>macOS Apple Silicon:</strong> Uses native <code>IOAVService</code> I2C. Note: the built-in HDMI port on M1/M2 base Mac mini / MacBook Pro 14" sometimes restricts DDC; USB-C / DisplayPort works best.</li>
                 <li><strong>macOS Intel:</strong> Uses native IOKit framebuffer I2C (<code>IOI2CSendRequest</code>).</li>
+                <li><strong>Linux:</strong> External monitor controls use <code>ddcutil</code>; your user needs access to the relevant I2C device. Built-in brightness uses writable <code>/sys/class/backlight</code> devices.</li>
               </ul>
             </div>
             <div class="guide-card">

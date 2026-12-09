@@ -9,9 +9,9 @@ Cross-platform **macOS, Windows, and Linux** tray application for per-display br
 
 ## Features
 
-- **Menu Bar / System Tray First:** Quietly lives in the macOS Menu Bar or Windows System Tray with instant radio-button input switching.
+- **Menu Bar / System Tray First:** Lives in the macOS Menu Bar or Windows/Linux System Tray, with direct input switching from the tray menu.
 - **Display Brightness:** Adjust external monitors with DDC/CI VCP `0x10`, or built-in panels through available native OS controls. Saved levels are offered as explicit restore actions rather than reapplied automatically.
-- **Launch at Startup by Default:** Automatically starts minimized at OS login (`app.setLoginItemSettings` with `--minimized`) so your hotkeys work right after boot.
+- **Launch at Startup:** Starts minimized at login on supported macOS and Windows installations. Linux desktop-session autostart is not currently configured by the app.
 - **Per-Input Global Hotkeys:** Bind any global shortcut (e.g. `Ctrl+Alt+1` / `Cmd+Alt+1`) to jump straight to HDMI 1, DisplayPort 1, USB-C, etc.
 - **Cycle / Toggle Hotkeys:** Press one shortcut to bounce between 2 or more chosen inputs on a monitor (e.g. MacBook USB-C ↔ Gaming PC DisplayPort).
 - **Multi-Monitor Scenes:** Switch multiple displays at once with a single shortcut (e.g. "All Work" vs. "Gaming").
