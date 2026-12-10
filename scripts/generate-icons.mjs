@@ -262,8 +262,10 @@ const ico = encodeIco([
 ]);
 
 const trayPng = renderTrayIcon(32, false);
-const trayTemplatePng = renderTrayIcon(32, true);
-const trayTemplate2xPng = renderTrayIcon(64, true);
+// macOS menu bar icons are 18 points wide; provide a 2x representation for
+// Retina displays so Electron doesn't treat the 32px app icon as 32 points.
+const trayTemplatePng = renderTrayIcon(18, true);
+const trayTemplate2xPng = renderTrayIcon(36, true);
 
 fs.writeFileSync(path.join(assetsDir, 'icon.svg'), iconSvg);
 fs.writeFileSync(path.join(assetsDir, 'icon.png'), png512);
