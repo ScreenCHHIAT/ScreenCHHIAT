@@ -1,6 +1,6 @@
 appId: com.screenchhiat.app
 productName: ScreenCHHIAT
-copyright: Copyright © 2026 ScreenHIT Contributors
+copyright: Copyright © 2026 ScreenCHHIAT Contributors
 directories:
   output: release
   buildResources: assets

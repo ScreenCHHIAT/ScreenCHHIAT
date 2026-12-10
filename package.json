@@ -3,8 +3,16 @@
   "version": "1.0.0",
   "description": "ScreenCHHIAT－Screen Cross-platform Hotkey Hub Input Action Toggle. Cross-platform display brightness and DDC/CI input controls with configurable input hotkeys, cycles, and multi-monitor scenes.",
   "main": "dist/main/main/index.js",
-  "author": "ScreenHIT Contributors",
+  "author": "ScreenCHHIAT Contributors",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ScreenCHHIAT/ScreenCHHIAT.git"
+  },
+  "homepage": "https://screenchhiat.github.io/",
+  "bugs": {
+    "url": "https://github.com/ScreenCHHIAT/ScreenCHHIAT/issues"
+  },
   "scripts": {
     "dev:renderer": "vite",
     "dev:main": "tsc -p tsconfig.main.json --watch",

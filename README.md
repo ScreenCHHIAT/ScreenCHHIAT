@@ -3,7 +3,7 @@
 Cross-platform **macOS, Windows, and Linux** tray application for per-display brightness, DDC/CI input switching, global hotkeys, cycles, and multi-monitor scenes.
 
 - 🌐 **Product Site:** https://screenchhiat.github.io/
-- 📦 **Releases:** https://github.com/ngoohebi/ScreenCHHIAT/releases
+- 📦 **Releases:** https://github.com/ScreenCHHIAT/ScreenCHHIAT/releases
 
 ---
 
