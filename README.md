@@ -55,12 +55,35 @@ To run the Electron app in development with mock monitors (useful when testing U
 MOCK_DDC=1 npm run dev
 ```
 
+### Try the Tauri Edition
+
+The Electron edition remains available through the commands above. The parallel Tauri edition reuses the same React interface and has its own Rust desktop host:
+
+```bash
+# Development build with demo monitors
+MOCK_DDC=1 npm run dev:tauri
+
+# Build the Tauri installer for the current platform
+npm run build:tauri
+
+# On macOS, create a simple DMG without Finder customization
+npm run dist:tauri:mac
+
+# Run the Tauri host tests
+cargo test --manifest-path src-tauri/Cargo.toml
+```
+
+Tauri uses the operating system webview. Windows uses WebView2, macOS uses WKWebView, and Linux packages depend on WebKitGTK. Its app data is stored separately from the Electron edition so either can be evaluated without overwriting the other's settings.
+
 ### Packaging Installers
 
 ```bash
 npm run dist:win   # Produces NSIS installer + portable .exe in release/
 npm run dist:mac   # Produces arm64 & x64 .dmg installers in release/
 npm run dist:linux # Produces AppImage and .deb packages in release/
+
+# Build the Tauri edition for the current platform
+npm run build:tauri
 ```
 
 ## macOS Gatekeeper Note

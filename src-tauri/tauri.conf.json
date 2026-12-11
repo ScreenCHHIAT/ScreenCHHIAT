@@ -1,0 +1,45 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "ScreenCHHIAT",
+  "version": "1.0.2",
+  "identifier": "com.screenchhiat.app.tauri",
+  "build": {
+    "frontendDist": "../dist/renderer",
+    "devUrl": "http://localhost:5173",
+    "beforeDevCommand": "npm run dev:renderer",
+    "beforeBuildCommand": "npm run build:renderer"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "ScreenCHHIAT",
+        "width": 1060,
+        "height": 720,
+        "minWidth": 840,
+        "minHeight": 580,
+        "visible": true,
+        "backgroundColor": "#0b1120",
+        "resizable": true,
+        "fullscreen": false
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "../assets/icon.png",
+      "../assets/icon.ico"
+    ],
+    "resources": {
+      "../native/bin/*": "bin/"
+    },
+    "category": "Utility",
+    "copyright": "Copyright © 2026 ScreenCHHIAT Contributors",
+    "shortDescription": "Display input, brightness, and hotkey controls",
+    "longDescription": "Cross-platform display brightness and DDC/CI input controls with configurable hotkeys, cycles, and multi-monitor scenes."
+  }
+}

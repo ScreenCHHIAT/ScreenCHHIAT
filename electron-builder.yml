@@ -7,6 +7,10 @@ directories:
 afterPack: scripts/after-pack-mac.cjs
 files:
   - dist/**/*
+  # Tauri-only dynamic chunks are loaded only inside a Tauri webview.
+  - '!dist/renderer/assets/platformApi-*.js'
+  - '!dist/renderer/assets/core-*.js'
+  - '!dist/renderer/assets/event-*.js'
   - assets/**/*
   - package.json
 extraResources:

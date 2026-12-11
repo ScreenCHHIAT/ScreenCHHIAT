@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { OsdPayload } from '../shared/types';
+import { installPlatformApi } from './platformApi';
 
 function OsdView() {
   const [payload, setPayload] = useState<OsdPayload>({
@@ -88,4 +89,6 @@ function OsdView() {
   );
 }
 
-createRoot(document.getElementById('osd-root')!).render(<OsdView />);
+void installPlatformApi().then(() => {
+  createRoot(document.getElementById('osd-root')!).render(<OsdView />);
+});
