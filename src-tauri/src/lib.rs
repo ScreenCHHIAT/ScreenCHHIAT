@@ -951,7 +951,7 @@ fn set_builtin_brightness(
     }
 }
 #[cfg(target_os = "linux")]
-fn builtin_list(app: &AppHandle, state: &AppState) -> Vec<BuiltinDisplay> {
+fn builtin_list(_app: &AppHandle, state: &AppState) -> Vec<BuiltinDisplay> {
     let Ok(entries) = fs::read_dir("/sys/class/backlight") else {
         return vec![];
     };
@@ -971,7 +971,7 @@ fn builtin_list(app: &AppHandle, state: &AppState) -> Vec<BuiltinDisplay> {
                 .ok()?;
             Some(BuiltinDisplay {
                 id: format!("linux-backlight:{id}"),
-                name: id,
+                name: id.clone(),
                 current,
                 max,
                 saved_brightness: read_config(state)
