@@ -1,6 +1,6 @@
 import type { WindowApi } from '../shared/ipc';
 
-export async function installPlatformApi(): Promise<void> {
+export async function installPlatformApi(handleHotkeyActions = true): Promise<void> {
   if (!('__TAURI_INTERNALS__' in window) || window.api) return;
 
   // Keep Tauri's bridge out of Electron's initial renderer chunk.
@@ -41,6 +41,8 @@ export async function installPlatformApi(): Promise<void> {
     onShowOsd: (callback) => subscribe('osd:show', callback),
   };
   window.api = api;
+
+  if (!handleHotkeyActions) return;
 
   void listen<string>('hotkey:trigger', async ({ payload }) => {
     const config = await api.getConfig();

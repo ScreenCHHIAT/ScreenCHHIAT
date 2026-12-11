@@ -89,6 +89,6 @@ function OsdView() {
   );
 }
 
-void installPlatformApi().then(() => {
+void installPlatformApi(false).then(() => {
   createRoot(document.getElementById('osd-root')!).render(<OsdView />);
 });
