@@ -64,9 +64,7 @@ jobs:
       - name: Package macOS DMGs (arm64 & x64 sequentially)
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
-        run: |
-          npx electron-builder --mac --arm64 --publish never
-          npx electron-builder --mac --x64 --publish never
+        run: bash scripts/package-electron-mac.sh
 
       - uses: actions/upload-artifact@v4
         with:
