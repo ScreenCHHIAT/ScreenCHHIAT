@@ -111,14 +111,14 @@ npm run dist:mac   # Produces arm64 & x64 .dmg installers in release/
 
 ---
 
-## GitHub Release Package Names (v1.1.6)
+## GitHub Release Package Names (v1.2.0)
 
 The app name is **ScreenCHHIAT** for both editions. Release artifacts are distinguished by edition suffix so they're easy to tell apart on the Releases page:
 
 | Platform | Electron | Tauri |
 | --- | --- | --- |
-| macOS | `ScreenCHHIAT-Electron-1.1.6-arm64.dmg` (Apple Silicon) or `ScreenCHHIAT-Electron-1.1.6-x64.dmg` (Intel) | `ScreenCHHIAT-Tauri-1.1.6-universal.dmg` (Apple Silicon and Intel) |
-| Windows | `ScreenCHHIAT-Electron Setup 1.1.6.exe` (installer) or `ScreenCHHIAT-Electron 1.1.6.exe` (portable) | `ScreenCHHIAT Setup 1.1.6.exe` |
+| macOS | `ScreenCHHIAT-Electron-1.2.0-arm64.dmg` (Apple Silicon) or `ScreenCHHIAT-Electron-1.2.0-x64.dmg` (Intel) | `ScreenCHHIAT-Tauri-1.2.0-universal.dmg` (Apple Silicon and Intel) |
+| Windows | `ScreenCHHIAT-Electron Setup 1.2.0.exe` (installer) or `ScreenCHHIAT-Electron 1.2.0.exe` (portable) | `ScreenCHHIAT Setup 1.2.0.exe` |
 
 Download them from the [GitHub Releases page](https://github.com/ScreenCHHIAT/ScreenCHHIAT/releases).
 
