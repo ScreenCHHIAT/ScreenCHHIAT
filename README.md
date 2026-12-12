@@ -86,6 +86,18 @@ npm run dist:linux # Produces AppImage and .deb packages in release/
 npm run build:tauri
 ```
 
+### GitHub Release Package Names (v1.1.0)
+
+The GitHub release publishes both desktop editions. Choose the package for your operating system and edition:
+
+| Platform | Electron | Tauri |
+| --- | --- | --- |
+| macOS | `ScreenCHHIAT-1.1.0-arm64.dmg` (Apple Silicon) or `ScreenCHHIAT-1.1.0-x64.dmg` (Intel) | `ScreenCHHIAT-1.1.0-universal.dmg` (Apple Silicon and Intel) |
+| Windows | `ScreenCHHIAT.Setup.1.1.0.exe` (installer) or `ScreenCHHIAT.1.1.0.exe` (portable) | `ScreenCHHIAT_1.1.0_x64-setup.exe` |
+| Linux | `ScreenCHHIAT-1.1.0.AppImage` or `screenchhiat_1.1.0_amd64.deb` | `ScreenCHHIAT-Tauri_1.1.0_amd64.AppImage` or `ScreenCHHIAT-Tauri_1.1.0_amd64.deb` |
+
+Download them from the [GitHub Releases page](https://github.com/ScreenCHHIAT/ScreenCHHIAT/releases). The Tauri Linux package names include `Tauri` to distinguish them from Electron packages.
+
 ## macOS Gatekeeper Note
 
 Because open-source builds are ad-hoc signed without a paid Apple Developer ID notarization certificate, macOS Gatekeeper may show *"ScreenCHHIAT is damaged"* or *"cannot verify"* on first launch after downloading from GitHub. After dragging `ScreenCHHIAT.app` to `/Applications`, run once in Terminal:
