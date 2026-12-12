@@ -161,6 +161,11 @@ jobs:
         run: npm ci
       - name: Build Tauri Linux packages
         run: npm run build:icons && npx tauri build --bundles appimage,deb
+      - name: Label Tauri Linux packages
+        run: |
+          for file in src-tauri/target/release/bundle/appimage/ScreenCHHIAT_*.AppImage src-tauri/target/release/bundle/deb/ScreenCHHIAT_*.deb; do
+            mv "$file" "${file/ScreenCHHIAT_/ScreenCHHIAT-Tauri_}"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: tauri-linux-artifacts
