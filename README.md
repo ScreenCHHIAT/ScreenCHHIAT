@@ -86,15 +86,15 @@ npm run dist:linux # Produces AppImage and .deb packages in release/
 npm run build:tauri
 ```
 
-### GitHub Release Package Names (v1.1.0)
+### GitHub Release Package Names (v1.1.1)
 
 The GitHub release publishes both desktop editions. Choose the package for your operating system and edition:
 
 | Platform | Electron | Tauri |
 | --- | --- | --- |
-| macOS | `ScreenCHHIAT-1.1.0-arm64.dmg` (Apple Silicon) or `ScreenCHHIAT-1.1.0-x64.dmg` (Intel) | `ScreenCHHIAT-1.1.0-universal.dmg` (Apple Silicon and Intel) |
-| Windows | `ScreenCHHIAT.Setup.1.1.0.exe` (installer) or `ScreenCHHIAT.1.1.0.exe` (portable) | `ScreenCHHIAT_1.1.0_x64-setup.exe` |
-| Linux | `ScreenCHHIAT-1.1.0.AppImage` or `screenchhiat_1.1.0_amd64.deb` | `ScreenCHHIAT-Tauri_1.1.0_amd64.AppImage` or `ScreenCHHIAT-Tauri_1.1.0_amd64.deb` |
+| macOS | `ScreenCHHIAT-1.1.1-arm64.dmg` (Apple Silicon) or `ScreenCHHIAT-1.1.1-x64.dmg` (Intel) | `ScreenCHHIAT-Tauri-1.1.1-universal.dmg` (Apple Silicon and Intel) |
+| Windows | `ScreenCHHIAT.Setup.1.1.1.exe` (installer) or `ScreenCHHIAT.1.1.1.exe` (portable) | `ScreenCHHIAT-Tauri_1.1.1_x64-setup.exe` |
+| Linux | `ScreenCHHIAT-1.1.1.AppImage` or `screenchhiat_1.1.1_amd64.deb` | `ScreenCHHIAT-Tauri_1.1.1_amd64.AppImage` or `ScreenCHHIAT-Tauri_1.1.1_amd64.deb` |
 
 Download them from the [GitHub Releases page](https://github.com/ScreenCHHIAT/ScreenCHHIAT/releases). The Tauri Linux package names include `Tauri` to distinguish them from Electron packages.
 
