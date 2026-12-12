@@ -22,9 +22,28 @@ Cross-platform **macOS and Windows** tray application for per-display brightness
   - **macOS:** Universal Objective-C helper (`ddc-mac`) supporting Apple Silicon (`IOAVServiceReadI2C` / `IOAVServiceWriteI2C`) and Intel (`IOI2CSendRequest`), with `DisplayServices` for built-in brightness where available and `m1ddc` as an input-switch fallback.
 - **Capability-Aware Controls:** Displays without a supported brightness/input API are identified in the UI instead of reporting successful changes.
 
+---
+
+## Two Editions
+
+ScreenCHHIAT ships two desktop editions built from the same React interface. Installing either edition replaces the other, but your settings and data carry over — both share the same bundle identifier and app data location.
+
+| | Electron | Tauri |
+|---|---|---|
+| **Host** | Chromium-based Electron | OS-native webview (WebView2 on Windows, WKWebView on macOS) |
+| **Backend helper** | Native C# (Windows) / Objective-C (macOS) DDC/CI helper | Rust desktop host |
+| **Installer size** | Larger (bundles Chromium runtime) | Smaller (uses system webview) |
+| **App data** | Shared — settings carry over when you switch editions | Shared — settings carry over when you switch editions |
+| **Bundle identifier** | `com.screenchhiat.app` | `com.screenchhiat.app` |
+
+Choose Electron if you want a Chromium-based runtime; choose Tauri for a smaller installer that uses the OS webview.
+
+---
+
 ## Development
 
 ### Prerequisites
+
 - Node.js 20+
 - **Windows:** .NET Framework `csc.exe` (included on Windows 10/11)
 - **macOS:** Xcode Command Line Tools (`clang`, `lipo`)
@@ -81,29 +100,18 @@ npm run dist:tauri:mac
 cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
-## Two Editions
+---
 
-ScreenCHHIAT ships two desktop editions built from the same React interface. Installing either edition replaces the other, but your settings and data carry over.
-
-| | Electron | Tauri |
-|---|---|---|
-| **Host** | Chromium-based Electron | OS-native webview (WebView2 on Windows, WKWebView on macOS) |
-| **Backend helper** | Native C# (Windows) / Objective-C (macOS) DDC/CI helper | Rust desktop host |
-| **Installer size** | Larger (bundles Chromium runtime) | Smaller (uses system webview) |
-| **App data** | Shared — settings carry over when you switch editions | Shared — settings carry over when you switch editions |
-| **Bundle identifier** | `com.screenchhiat.app` | `com.screenchhiat.app` |
-
-### Packaging Installers
+## Packaging Installers
 
 ```bash
 npm run dist:win   # Produces NSIS installer + portable .exe in release/
 npm run dist:mac   # Produces arm64 & x64 .dmg installers in release/
-
-# Build the Tauri edition for the current platform
-npm run build:tauri
 ```
 
-### GitHub Release Package Names (v1.1.6)
+---
+
+## GitHub Release Package Names (v1.1.6)
 
 The app name is **ScreenCHHIAT** for both editions. Release artifacts are distinguished by edition suffix so they're easy to tell apart on the Releases page:
 
@@ -114,6 +122,8 @@ The app name is **ScreenCHHIAT** for both editions. Release artifacts are distin
 
 Download them from the [GitHub Releases page](https://github.com/ScreenCHHIAT/ScreenCHHIAT/releases).
 
+---
+
 ## macOS Gatekeeper Note
 
 Because open-source builds are ad-hoc signed without a paid Apple Developer ID notarization certificate, macOS Gatekeeper may show *"ScreenCHHIAT is damaged"* or *"cannot verify"* on first launch after downloading from GitHub. After dragging `ScreenCHHIAT.app` to `/Applications`, run once in Terminal:
@@ -122,11 +132,15 @@ Because open-source builds are ad-hoc signed without a paid Apple Developer ID n
 xattr -cr /Applications/ScreenCHHIAT.app
 ```
 
+---
+
 ## DDC/CI Compatibility Notes
 
 1. Ensure **DDC/CI** is enabled in your monitor's physical OSD settings.
 2. On Apple Silicon Macs, USB-C / DisplayPort connections generally provide full DDC/CI support; some base-model built-in HDMI ports restrict I2C access.
 3. If a monitor ignores `0x1B` for USB-C, try `0x19`, `0x1A`, `0x1C`, or `0xD0`–`0xD2` from the Input Catalog, or inspect your monitor's reported `supportedInputs` on the **Monitors** tab.
+
+---
 
 ## License
 
