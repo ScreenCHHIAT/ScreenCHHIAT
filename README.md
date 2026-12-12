@@ -52,21 +52,16 @@ To run the Electron app in development with mock monitors (useful when testing U
 MOCK_DDC=1 npm run dev
 ```
 
-### Try the Tauri Edition
-
 ## Two Editions
 
-ScreenCHHIAT ships two desktop editions built from the same React interface:
+ScreenCHHIAT ships two desktop editions built from the same React interface. Either edition can be installed and run side by side without conflicting with the other.
 
 | | Electron | Tauri |
 |---|---|---|
 | **Host** | Chromium-based Electron | OS-native webview (WebView2 on Windows, WKWebView on macOS) |
 | **Backend helper** | Native C# (Windows) / Objective-C (macOS) DDC/CI helper | Rust desktop host |
 | **Installer size** | Larger (bundles Chromium runtime) | Smaller (uses system webview) |
-| **App data** | Separate storage location | Separate storage location — does not overwrite Electron's settings |
 | **Bundle identifier** | `com.screenchhiat.app` | `com.screenchhiat.app.tauri` |
-
-Either edition can be installed and run side by side without conflicting with the other.
 
 ### Try the Tauri Edition
 
