@@ -1,6 +1,6 @@
 {
   "name": "screenchhiat",
-  "version": "1.1.3",
+  "version": "1.1.4",
   "description": "ScreenCHHIAT－Screen Cross-platform Hotkey Hub Input Action Toggle. Cross-platform display brightness and DDC/CI input controls with configurable input hotkeys, cycles, and multi-monitor scenes.",
   "main": "dist/main/main/index.js",
   "author": "ScreenCHHIAT Contributors",
@@ -28,7 +28,6 @@
     "pack": "npm run build && electron-builder --win --dir",
     "dist:win": "npm run build && electron-builder --win",
     "dist:mac": "npm run build && electron-builder --mac",
-    "dist:linux": "npm run build && electron-builder --linux AppImage deb",
     "dev:tauri": "tauri dev",
     "build:tauri": "npm run build:icons && tauri build",
     "dist:tauri": "npm run build:tauri",

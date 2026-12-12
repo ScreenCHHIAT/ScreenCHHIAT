@@ -73,34 +73,6 @@ jobs:
             release/*.dmg
             release/*.zip
 
-  build-linux:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Generate icons & build
-        run: npm run build:icons && npm run build
-
-      - name: Package Linux AppImage and deb
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
-        run: npx electron-builder --linux AppImage deb --publish never
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: linux-artifacts
-          path: |
-            release/*.AppImage
-            release/*.deb
-
   build-tauri-windows:
     runs-on: windows-latest
     steps:
@@ -144,37 +116,8 @@ jobs:
           name: tauri-macos-artifacts
           path: release/tauri-mac/*.dmg
 
-  build-tauri-linux:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - name: Install Tauri system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
-      - name: Install dependencies
-        run: npm ci
-      - name: Build Tauri Linux packages
-        run: npm run build:icons && npx tauri build --bundles appimage,deb
-      - name: Label Tauri Linux packages
-        run: |
-          for file in src-tauri/target/release/bundle/appimage/ScreenCHHIAT_*.AppImage src-tauri/target/release/bundle/deb/ScreenCHHIAT_*.deb; do
-            mv "$file" "${file/ScreenCHHIAT_/ScreenCHHIAT-Tauri_}"
-          done
-      - uses: actions/upload-artifact@v4
-        with:
-          name: tauri-linux-artifacts
-          path: |
-            src-tauri/target/release/bundle/appimage/*.AppImage
-            src-tauri/target/release/bundle/deb/*.deb
-
   publish-release:
-    needs: [build-windows, build-macos, build-linux, build-tauri-windows, build-tauri-macos, build-tauri-linux]
+    needs: [build-windows, build-macos, build-tauri-windows, build-tauri-macos]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
@@ -191,9 +134,5 @@ jobs:
             artifacts/windows-artifacts/**/*.blockmap
             artifacts/macos-artifacts/**/*.dmg
             artifacts/macos-artifacts/**/*.zip
-            artifacts/linux-artifacts/**/*.AppImage
-            artifacts/linux-artifacts/**/*.deb
             artifacts/tauri-windows-artifacts/**/*.exe
             artifacts/tauri-macos-artifacts/**/*.dmg
-            artifacts/tauri-linux-artifacts/**/*.AppImage
-            artifacts/tauri-linux-artifacts/**/*.deb

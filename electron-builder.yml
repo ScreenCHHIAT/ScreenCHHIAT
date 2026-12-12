@@ -46,9 +46,3 @@ mac:
   gatekeeperAssess: false
 dmg:
   title: ScreenCHHIAT
-linux:
-  maintainer: ScreenCHHIAT Maintainers
-  target:
-    - AppImage
-    - deb
-  category: Utility

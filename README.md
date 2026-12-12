@@ -1,6 +1,6 @@
 # ScreenCHHIAT－Screen Cross-platform Hotkey Hub Input Action Toggle
 
-Cross-platform **macOS, Windows, and Linux** tray application for per-display brightness, DDC/CI input switching, global hotkeys, cycles, and multi-monitor scenes.
+Cross-platform **macOS and Windows** tray application for per-display brightness, DDC/CI input switching, global hotkeys, cycles, and multi-monitor scenes.
 
 - 🌐 **Product Site:** https://screenchhiat.github.io/
 - 📦 **Releases:** https://github.com/ScreenCHHIAT/ScreenCHHIAT/releases
@@ -9,9 +9,9 @@ Cross-platform **macOS, Windows, and Linux** tray application for per-display br
 
 ## Features
 
-- **Menu Bar / System Tray First:** Lives in the macOS Menu Bar or Windows/Linux System Tray, with direct input switching from the tray menu.
+- **Menu Bar / System Tray First:** Lives in the macOS Menu Bar or Windows System Tray, with direct input switching from the tray menu.
 - **Display Brightness:** Adjust external monitors with DDC/CI VCP `0x10`, or built-in panels through available native OS controls. Saved levels are offered as explicit restore actions rather than reapplied automatically.
-- **Launch at Startup:** Starts minimized at login on supported macOS and Windows installations. Linux desktop-session autostart is not currently configured by the app.
+- **Launch at Startup:** Starts minimized at login on supported macOS and Windows installations.
 - **Per-Input Global Hotkeys:** Bind any global shortcut (e.g. `Ctrl+Alt+1` / `Cmd+Alt+1`) to jump straight to HDMI 1, DisplayPort 1, USB-C, etc.
 - **Cycle / Toggle Hotkeys:** Press one shortcut to bounce between 2 or more chosen inputs on a monitor (e.g. MacBook USB-C ↔ Gaming PC DisplayPort).
 - **Multi-Monitor Scenes:** Switch multiple displays at once with a single shortcut (e.g. "All Work" vs. "Gaming").
@@ -20,7 +20,6 @@ Cross-platform **macOS, Windows, and Linux** tray application for per-display br
 - **Native DDC/CI Backends:**
   - **Windows:** Native C# helper (`ddc-win.exe`) calling `dxva2.dll` for external displays and WMI for supported built-in panels.
   - **macOS:** Universal Objective-C helper (`ddc-mac`) supporting Apple Silicon (`IOAVServiceReadI2C` / `IOAVServiceWriteI2C`) and Intel (`IOI2CSendRequest`), with `DisplayServices` for built-in brightness where available and `m1ddc` as an input-switch fallback.
-  - **Linux:** Uses `ddcutil` for external monitor controls and `/sys/class/backlight` for built-in panels.
 - **Capability-Aware Controls:** Displays without a supported brightness/input API are identified in the UI instead of reporting successful changes.
 
 ## Development
@@ -29,7 +28,6 @@ Cross-platform **macOS, Windows, and Linux** tray application for per-display br
 - Node.js 20+
 - **Windows:** .NET Framework `csc.exe` (included on Windows 10/11)
 - **macOS:** Xcode Command Line Tools (`clang`, `lipo`)
-- **Linux:** `ddcutil` and access to the monitor's I2C device for external monitor controls. Built-in brightness depends on writable `/sys/class/backlight` devices.
 
 ### Setup & Run
 
@@ -41,7 +39,6 @@ npm run build:icons
 npm run build:native:win   # Windows
 # or
 npm run build:native:mac   # macOS
-# Linux uses the installed ddcutil command
 
 # Typecheck, test, and build:
 npm run typecheck
@@ -73,30 +70,28 @@ npm run dist:tauri:mac
 cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
-Tauri uses the operating system webview. Windows uses WebView2, macOS uses WKWebView, and Linux packages depend on WebKitGTK. Its app data is stored separately from the Electron edition so either can be evaluated without overwriting the other's settings.
+Tauri uses the operating system webview. Windows uses WebView2, macOS uses WKWebView. Its app data is stored separately from the Electron edition so either can be evaluated without overwriting the other's settings.
 
 ### Packaging Installers
 
 ```bash
 npm run dist:win   # Produces NSIS installer + portable .exe in release/
 npm run dist:mac   # Produces arm64 & x64 .dmg installers in release/
-npm run dist:linux # Produces AppImage and .deb packages in release/
 
 # Build the Tauri edition for the current platform
 npm run build:tauri
 ```
 
-### GitHub Release Package Names (v1.1.3)
+### GitHub Release Package Names (v1.1.4)
 
 The GitHub release publishes both desktop editions, each with a distinct package name so they're easy to tell apart:
 
 | Platform | Electron (`ScreenCHHIAT-Electron`) | Tauri (`ScreenCHHIAT-Tauri`) |
 | --- | --- | --- |
-| macOS | `ScreenCHHIAT-Electron-1.1.3-arm64.dmg` (Apple Silicon) or `ScreenCHHIAT-Electron-1.1.3-x64.dmg` (Intel) | `ScreenCHHIAT-Tauri-1.1.3-universal.dmg` (Apple Silicon and Intel) |
-| Windows | `ScreenCHHIAT-Electron Setup 1.1.3.exe` (installer) or `ScreenCHHIAT-Electron 1.1.3.exe` (portable) | `ScreenCHHIAT-Tauri Setup 1.1.3.exe` |
-| Linux | `ScreenCHHIAT-Electron-1.1.3.AppImage` or `screenchhiat_1.1.3_amd64.deb` | `ScreenCHHIAT-Tauri_1.1.3_amd64.AppImage` or `ScreenCHHIAT-Tauri_1.1.3_amd64.deb` |
+| macOS | `ScreenCHHIAT-Electron-1.1.4-arm64.dmg` (Apple Silicon) or `ScreenCHHIAT-Electron-1.1.4-x64.dmg` (Intel) | `ScreenCHHIAT-Tauri-1.1.4-universal.dmg` (Apple Silicon and Intel) |
+| Windows | `ScreenCHHIAT-Electron Setup 1.1.4.exe` (installer) or `ScreenCHHIAT-Electron 1.1.4.exe` (portable) | `ScreenCHHIAT-Tauri Setup 1.1.4.exe` |
 
-Download them from the [GitHub Releases page](https://github.com/ScreenCHHIAT/ScreenCHHIAT/releases). The Tauri Linux package names include `Tauri` to distinguish them from Electron packages.
+Download them from the [GitHub Releases page](https://github.com/ScreenCHHIAT/ScreenCHHIAT/releases).
 
 ## macOS Gatekeeper Note
 
