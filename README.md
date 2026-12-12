@@ -54,6 +54,22 @@ MOCK_DDC=1 npm run dev
 
 ### Try the Tauri Edition
 
+## Two Editions
+
+ScreenCHHIAT ships two desktop editions built from the same React interface:
+
+| | Electron | Tauri |
+|---|---|---|
+| **Host** | Chromium-based Electron | OS-native webview (WebView2 on Windows, WKWebView on macOS) |
+| **Backend helper** | Native C# (Windows) / Objective-C (macOS) DDC/CI helper | Rust desktop host |
+| **Installer size** | Larger (bundles Chromium runtime) | Smaller (uses system webview) |
+| **App data** | Separate storage location | Separate storage location — does not overwrite Electron's settings |
+| **Bundle identifier** | `com.screenchhiat.app` | `com.screenchhiat.app.tauri` |
+
+Either edition can be installed and run side by side without conflicting with the other.
+
+### Try the Tauri Edition
+
 The Electron edition remains available through the commands above. The parallel Tauri edition reuses the same React interface and has its own Rust desktop host:
 
 ```bash
@@ -69,8 +85,6 @@ npm run dist:tauri:mac
 # Run the Tauri host tests
 cargo test --manifest-path src-tauri/Cargo.toml
 ```
-
-Tauri uses the operating system webview. Windows uses WebView2, macOS uses WKWebView. Its app data is stored separately from the Electron edition so either can be evaluated without overwriting the other's settings.
 
 ### Packaging Installers
 
