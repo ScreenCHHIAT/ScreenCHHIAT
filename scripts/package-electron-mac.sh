@@ -23,6 +23,5 @@ for ARCH in arm64 x64; do
     -imagekey zlib-level=9 \
     -ov "$DMG"
   ditto -c -k --sequesterRsrc --keepParent \
-  ditto -c -k --sequesterRsrc --keepParent \
     "$APP_DIR" "$ROOT_DIR/release/${APP_NAME}-Electron-$VERSION-$ARCH.zip"
 done
