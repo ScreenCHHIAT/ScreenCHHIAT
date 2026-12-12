@@ -31,25 +31,54 @@ Cross-platform **macOS and Windows** tray application for per-display brightness
 
 ### Setup & Run
 
+Install dependencies and build:
+
 ```bash
 npm install
 npm run build:icons
+```
 
-# Build native DDC/CI helper for your OS:
+Build the native DDC/CI helper for your OS:
+
+```bash
 npm run build:native:win   # Windows
 # or
 npm run build:native:mac   # macOS
+```
 
-# Typecheck, test, and build:
+Typecheck, test, and build:
+
+```bash
 npm run typecheck
 npm test
 npm run build
 ```
 
-To run the Electron app in development with mock monitors (useful when testing UI without multiple physical monitors):
+#### Electron edition
 
 ```bash
+# Development with mock monitors
 MOCK_DDC=1 npm run dev
+
+# Package installers
+npm run dist:win   # NSIS installer + portable .exe
+npm run dist:mac   # arm64 & x64 .dmg
+```
+
+#### Tauri edition
+
+```bash
+# Development with demo monitors
+MOCK_DDC=1 npm run dev:tauri
+
+# Build the Tauri installer for the current platform
+npm run build:tauri
+
+# On macOS, create a simple DMG without Finder customization
+npm run dist:tauri:mac
+
+# Run the Tauri host tests
+cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
 ## Two Editions
@@ -63,24 +92,6 @@ ScreenCHHIAT ships two desktop editions built from the same React interface. Ins
 | **Installer size** | Larger (bundles Chromium runtime) | Smaller (uses system webview) |
 | **App data** | Shared — settings carry over when you switch editions | Shared — settings carry over when you switch editions |
 | **Bundle identifier** | `com.screenchhiat.app` | `com.screenchhiat.app` |
-
-### Try the Tauri Edition
-
-Commands for the Tauri edition:
-
-```bash
-# Development build with demo monitors
-MOCK_DDC=1 npm run dev:tauri
-
-# Build the Tauri installer for the current platform
-npm run build:tauri
-
-# On macOS, create a simple DMG without Finder customization
-npm run dist:tauri:mac
-
-# Run the Tauri host tests
-cargo test --manifest-path src-tauri/Cargo.toml
-```
 
 ### Packaging Installers
 
