@@ -70,7 +70,7 @@ Either edition can be installed and run side by side without conflicting with th
 
 ### Try the Tauri Edition
 
-The Electron edition remains available through the commands above. The parallel Tauri edition reuses the same React interface and has its own Rust desktop host:
+Commands for the Tauri edition:
 
 ```bash
 # Development build with demo monitors
