@@ -82,14 +82,14 @@ npm run dist:mac   # Produces arm64 & x64 .dmg installers in release/
 npm run build:tauri
 ```
 
-### GitHub Release Package Names (v1.1.4)
+### GitHub Release Package Names (v1.1.5)
 
-The GitHub release publishes both desktop editions, each with a distinct package name so they're easy to tell apart:
+The app name is **ScreenCHHIAT** for both editions. Release artifacts are distinguished by edition suffix so they're easy to tell apart on the Releases page:
 
-| Platform | Electron (`ScreenCHHIAT-Electron`) | Tauri (`ScreenCHHIAT-Tauri`) |
+| Platform | Electron | Tauri |
 | --- | --- | --- |
-| macOS | `ScreenCHHIAT-Electron-1.1.4-arm64.dmg` (Apple Silicon) or `ScreenCHHIAT-Electron-1.1.4-x64.dmg` (Intel) | `ScreenCHHIAT-Tauri-1.1.4-universal.dmg` (Apple Silicon and Intel) |
-| Windows | `ScreenCHHIAT-Electron Setup 1.1.4.exe` (installer) or `ScreenCHHIAT-Electron 1.1.4.exe` (portable) | `ScreenCHHIAT-Tauri Setup 1.1.4.exe` |
+| macOS | `ScreenCHHIAT-Electron-1.1.5-arm64.dmg` (Apple Silicon) or `ScreenCHHIAT-Electron-1.1.5-x64.dmg` (Intel) | `ScreenCHHIAT-Tauri-1.1.5-universal.dmg` (Apple Silicon and Intel) |
+| Windows | `ScreenCHHIAT-Electron Setup 1.1.5.exe` (installer) or `ScreenCHHIAT-Electron 1.1.5.exe` (portable) | `ScreenCHHIAT Setup 1.1.5.exe` |
 
 Download them from the [GitHub Releases page](https://github.com/ScreenCHHIAT/ScreenCHHIAT/releases).
 

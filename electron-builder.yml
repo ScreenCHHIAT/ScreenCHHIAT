@@ -1,5 +1,5 @@
-appId: com.screenchhiat.app.electron
-productName: ScreenCHHIAT-Electron
+appId: com.screenchhiat.app
+productName: ScreenCHHIAT
 copyright: Copyright © 2026 ScreenCHHIAT Contributors
 directories:
   output: release
@@ -19,6 +19,7 @@ extraResources:
     filter:
       - "**/*"
 win:
+  artifactName: "${productName}-Electron-${version}.${ext}"
   target:
     - target: nsis
       arch:
@@ -39,7 +40,7 @@ mac:
       arch:
         - arm64
         - x64
-  artifactName: "${productName}-${version}-${arch}.${ext}"
+  artifactName: "${productName}-Electron-${version}-${arch}.${ext}"
   category: public.app-category.utilities
   icon: assets/icon.png
   hardenedRuntime: false

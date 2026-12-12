@@ -3,7 +3,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-APP_NAME="ScreenCHHIAT-Electron"
+APP_NAME="ScreenCHHIAT"
 VERSION="$(node -p "require('$ROOT_DIR/package.json').version")"
 
 for ARCH in arm64 x64; do
@@ -15,7 +15,7 @@ for ARCH in arm64 x64; do
     APP_DIR="$ROOT_DIR/release/mac/$APP_NAME.app"
   fi
 
-  DMG="$ROOT_DIR/release/$APP_NAME-$VERSION-$ARCH.dmg"
+  DMG="$ROOT_DIR/release/${APP_NAME}-Electron-$VERSION-$ARCH.dmg"
   hdiutil create \
     -volname "$APP_NAME ($ARCH)" \
     -srcfolder "$APP_DIR" \
@@ -23,5 +23,6 @@ for ARCH in arm64 x64; do
     -imagekey zlib-level=9 \
     -ov "$DMG"
   ditto -c -k --sequesterRsrc --keepParent \
-    "$APP_DIR" "$ROOT_DIR/release/$APP_NAME-$VERSION-$ARCH.zip"
+  ditto -c -k --sequesterRsrc --keepParent \
+    "$APP_DIR" "$ROOT_DIR/release/${APP_NAME}-Electron-$VERSION-$ARCH.zip"
 done

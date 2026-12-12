@@ -4,7 +4,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 TARGET="${1:-}"
-APP_NAME="ScreenCHHIAT-Tauri"
+APP_NAME="ScreenCHHIAT"
 VERSION="$(node -p "require('$ROOT_DIR/package.json').version")"
 
 if [[ -n "$TARGET" ]]; then
@@ -18,7 +18,7 @@ else
 fi
 
 OUTPUT_DIR="$ROOT_DIR/release/tauri-mac"
-OUTPUT="$OUTPUT_DIR/$APP_NAME-$VERSION-$ARCH.dmg"
+OUTPUT="$OUTPUT_DIR/${APP_NAME}-Tauri-$VERSION-$ARCH.dmg"
 mkdir -p "$OUTPUT_DIR"
 hdiutil create \
   -volname "$APP_NAME" \
