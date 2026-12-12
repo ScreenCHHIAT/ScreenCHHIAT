@@ -54,14 +54,15 @@ MOCK_DDC=1 npm run dev
 
 ## Two Editions
 
-ScreenCHHIAT ships two desktop editions built from the same React interface. Either edition can be installed and run side by side without conflicting with the other.
+ScreenCHHIAT ships two desktop editions built from the same React interface. Installing either edition replaces the other, but your settings and data carry over.
 
 | | Electron | Tauri |
 |---|---|---|
 | **Host** | Chromium-based Electron | OS-native webview (WebView2 on Windows, WKWebView on macOS) |
 | **Backend helper** | Native C# (Windows) / Objective-C (macOS) DDC/CI helper | Rust desktop host |
 | **Installer size** | Larger (bundles Chromium runtime) | Smaller (uses system webview) |
-| **Bundle identifier** | `com.screenchhiat.app` | `com.screenchhiat.app.tauri` |
+| **App data** | Shared — settings carry over when you switch editions | Shared — settings carry over when you switch editions |
+| **Bundle identifier** | `com.screenchhiat.app` | `com.screenchhiat.app` |
 
 ### Try the Tauri Edition
 
@@ -91,14 +92,14 @@ npm run dist:mac   # Produces arm64 & x64 .dmg installers in release/
 npm run build:tauri
 ```
 
-### GitHub Release Package Names (v1.1.5)
+### GitHub Release Package Names (v1.1.6)
 
 The app name is **ScreenCHHIAT** for both editions. Release artifacts are distinguished by edition suffix so they're easy to tell apart on the Releases page:
 
 | Platform | Electron | Tauri |
 | --- | --- | --- |
-| macOS | `ScreenCHHIAT-Electron-1.1.5-arm64.dmg` (Apple Silicon) or `ScreenCHHIAT-Electron-1.1.5-x64.dmg` (Intel) | `ScreenCHHIAT-Tauri-1.1.5-universal.dmg` (Apple Silicon and Intel) |
-| Windows | `ScreenCHHIAT-Electron Setup 1.1.5.exe` (installer) or `ScreenCHHIAT-Electron 1.1.5.exe` (portable) | `ScreenCHHIAT Setup 1.1.5.exe` |
+| macOS | `ScreenCHHIAT-Electron-1.1.6-arm64.dmg` (Apple Silicon) or `ScreenCHHIAT-Electron-1.1.6-x64.dmg` (Intel) | `ScreenCHHIAT-Tauri-1.1.6-universal.dmg` (Apple Silicon and Intel) |
+| Windows | `ScreenCHHIAT-Electron Setup 1.1.6.exe` (installer) or `ScreenCHHIAT-Electron 1.1.6.exe` (portable) | `ScreenCHHIAT Setup 1.1.6.exe` |
 
 Download them from the [GitHub Releases page](https://github.com/ScreenCHHIAT/ScreenCHHIAT/releases).
 
