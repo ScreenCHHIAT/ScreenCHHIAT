@@ -188,5 +188,5 @@ jobs:
             artifacts/linux-artifacts/*.deb
             artifacts/tauri-windows-artifacts/*.exe
             artifacts/tauri-macos-artifacts/*.dmg
-            artifacts/tauri-linux-artifacts/*.AppImage
-            artifacts/tauri-linux-artifacts/*.deb
+            artifacts/tauri-linux-artifacts/appimage/*.AppImage
+            artifacts/tauri-linux-artifacts/deb/*.deb
