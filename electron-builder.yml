@@ -1,5 +1,5 @@
-appId: com.screenchhiat.app
-productName: ScreenCHHIAT
+appId: com.screenchhiat.app.electron
+productName: ScreenCHHIAT-Electron
 copyright: Copyright © 2026 ScreenCHHIAT Contributors
 directories:
   output: release

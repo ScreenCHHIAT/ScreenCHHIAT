@@ -3,7 +3,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-APP_NAME="ScreenCHHIAT"
+APP_NAME="ScreenCHHIAT-Electron"
 VERSION="$(node -p "require('$ROOT_DIR/package.json').version")"
 
 for ARCH in arm64 x64; do
