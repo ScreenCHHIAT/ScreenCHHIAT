@@ -19,11 +19,5 @@ fi
 
 OUTPUT_DIR="$ROOT_DIR/release/tauri-mac"
 OUTPUT="$OUTPUT_DIR/${APP_NAME}-Tauri-$VERSION-$ARCH.dmg"
-mkdir -p "$OUTPUT_DIR"
-hdiutil create \
-  -volname "$APP_NAME" \
-  -srcfolder "$APP_DIR" \
-  -format UDZO \
-  -imagekey zlib-level=9 \
-  -ov "$OUTPUT"
+bash "$SCRIPT_DIR/create-mac-dmg.sh" "$APP_DIR" "$OUTPUT" "$APP_NAME"
 echo "Created $OUTPUT"

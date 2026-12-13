@@ -5,6 +5,7 @@
 //   ddc-mac set <index> <vcpHex> <valueHex> [retries] [delayMs]
 
 #import <Foundation/Foundation.h>
+#import <AppKit/AppKit.h>
 #import <CoreGraphics/CoreGraphics.h>
 #import <IOKit/IOKitLib.h>
 #import <IOKit/i2c/IOI2CInterface.h>
@@ -317,7 +318,46 @@ static BOOL intelDdcGet(io_service_t fb, uint8_t vcp, uint32_t *currentOut, uint
 }
 #endif
 
-static int enumerateMonitors(MacMonitor *outMonitors, int maxCount) {
+static NSString *nonEmptyTrimmed(NSString *str) {
+    NSString *trimmed = [str stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    return trimmed.length > 0 ? trimmed : nil;
+}
+
+static NSString *resolveDisplayName(CGDirectDisplayID displayId) {
+    if (@available(macOS 10.15, *)) {
+        for (NSScreen *screen in [NSScreen screens]) {
+            NSNumber *screenNumber = screen.deviceDescription[@"NSScreenNumber"];
+            if (screenNumber && [screenNumber unsignedIntValue] == displayId) {
+                NSString *localized = nonEmptyTrimmed(screen.localizedName);
+                if (localized) {
+                    return localized;
+                }
+            }
+        }
+    }
+#if defined(__x86_64__)
+    io_service_t fb = CGDisplayIOServicePort(displayId);
+    if (fb != IO_OBJECT_NULL) {
+        NSDictionary *info = (__bridge_transfer NSDictionary *)IODisplayCreateInfoDictionary(fb, kIODisplayOnlyPreferredName);
+        NSDictionary *names = info[@kDisplayProductName];
+        if ([names isKindOfClass:[NSDictionary class]] && names.count > 0) {
+            return nonEmptyTrimmed([names.allValues.firstObject description]);
+        }
+    }
+#endif
+    return nil;
+}
+
+// Copies str into buf without splitting a multi-byte UTF-8 sequence.
+static void copyUtf8Truncated(char *buf, size_t bufSize, NSString *str) {
+    NSUInteger end = str.length;
+    while (end > 0 && [[str substringToIndex:end] lengthOfBytesUsingEncoding:NSUTF8StringEncoding] >= bufSize) {
+        end = [str rangeOfComposedCharacterSequenceAtIndex:end - 1].location;
+    }
+    snprintf(buf, bufSize, "%s", [[str substringToIndex:end] UTF8String]);
+}
+
+static int enumerateMonitors(MacMonitor *outMonitors, int maxCount, BOOL resolveNames) {
     CGDirectDisplayID displays[16];
     uint32_t displayCount = 0;
     if (CGGetOnlineDisplayList(16, displays, &displayCount) != kCGErrorSuccess) {
@@ -343,7 +383,12 @@ static int enumerateMonitors(MacMonitor *outMonitors, int maxCount) {
         m.displayId = did;
         m.isPrimary = (did == mainId);
         snprintf(m.idStr, sizeof(m.idStr), "mac-%u", (unsigned int)did);
-        snprintf(m.name, sizeof(m.name), "External Display %d", count + 1);
+        NSString *resolvedName = resolveNames ? resolveDisplayName(did) : nil;
+        if (resolvedName) {
+            copyUtf8Truncated(m.name, sizeof(m.name), resolvedName);
+        } else {
+            snprintf(m.name, sizeof(m.name), "External Display %d", count + 1);
+        }
 
 #if defined(__arm64__) || defined(__aarch64__)
         if (armCursor < armServices.count) {
@@ -411,8 +456,9 @@ int main(int argc, const char *argv[]) {
         }
 
         MacMonitor monitors[16];
-        int count = enumerateMonitors(monitors, 16);
         const char *cmd = argv[1];
+        // Only `list` reports names; skip the NSScreen lookup on get/set hot paths.
+        int count = enumerateMonitors(monitors, 16, strcmp(cmd, "list") == 0);
 
         if (strcmp(cmd, "list") == 0) {
             NSMutableString *json = [NSMutableString stringWithString:@"["];

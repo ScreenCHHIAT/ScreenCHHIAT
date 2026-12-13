@@ -6,11 +6,8 @@ directories:
   buildResources: assets
 afterPack: scripts/after-pack-mac.cjs
 files:
+  # Do not exclude Vite chunks by name: shared vendor code (React) can land in any chunk.
   - dist/**/*
-  # Tauri-only dynamic chunks are loaded only inside a Tauri webview.
-  - '!dist/renderer/assets/platformApi-*.js'
-  - '!dist/renderer/assets/core-*.js'
-  - '!dist/renderer/assets/event-*.js'
   - assets/**/*
   - package.json
 extraResources:

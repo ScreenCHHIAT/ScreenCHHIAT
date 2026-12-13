@@ -16,12 +16,7 @@ for ARCH in arm64 x64; do
   fi
 
   DMG="$ROOT_DIR/release/${APP_NAME}-Electron-$VERSION-$ARCH.dmg"
-  hdiutil create \
-    -volname "$APP_NAME ($ARCH)" \
-    -srcfolder "$APP_DIR" \
-    -format UDZO \
-    -imagekey zlib-level=9 \
-    -ov "$DMG"
+  bash "$SCRIPT_DIR/create-mac-dmg.sh" "$APP_DIR" "$DMG" "$APP_NAME ($ARCH)"
   ditto -c -k --sequesterRsrc --keepParent \
     "$APP_DIR" "$ROOT_DIR/release/${APP_NAME}-Electron-$VERSION-$ARCH.zip"
 done

@@ -12,12 +12,12 @@ OUT_X64="$OUT_DIR/ddc-mac-x86_64"
 OUT_UNI="$OUT_DIR/ddc-mac"
 
 clang -arch arm64 -fobjc-arc -O2 -Wall -Wextra \
-  -framework Foundation -framework CoreGraphics -framework IOKit \
+  -framework Foundation -framework AppKit -framework CoreGraphics -framework IOKit \
   "$SRC" -o "$OUT_ARM64"
 
 clang -arch x86_64 -fobjc-arc -O2 -Wall -Wextra \
   -Wno-deprecated-declarations \
-  -framework Foundation -framework CoreGraphics -framework IOKit \
+  -framework Foundation -framework AppKit -framework CoreGraphics -framework IOKit \
   "$SRC" -o "$OUT_X64"
 
 lipo -create "$OUT_ARM64" "$OUT_X64" -output "$OUT_UNI"
