@@ -1,6 +1,6 @@
 import type { WindowApi } from '../shared/ipc';
 
-export async function installPlatformApi(handleHotkeyActions = true): Promise<void> {
+export async function installPlatformApi(_handleHotkeyActions = true): Promise<void> {
   if (!('__TAURI_INTERNALS__' in window) || window.api) return;
 
   // Keep Tauri's bridge out of Electron's initial renderer chunk.
@@ -34,29 +34,17 @@ export async function installPlatformApi(handleHotkeyActions = true): Promise<vo
     getHotkeyStatuses: () => invoke('get_hotkey_statuses'),
     testOsd: () => invoke('test_osd'),
     getAppInfo: () => invoke('get_app_info'),
+    getUpdateState: () => invoke('get_update_state'),
+    checkForUpdates: () => invoke('check_for_updates'),
+    downloadUpdate: () => invoke('download_update'),
+    installUpdate: () => invoke('install_update'),
+    openReleasePage: () => invoke('open_release_page'),
     onMonitorsUpdated: (callback) => subscribe('monitors:updated', callback),
     onBuiltinDisplaysUpdated: (callback) => subscribe('display:builtin-updated', callback),
     onConfigUpdated: (callback) => subscribe('config:updated', callback),
     onHotkeyStatusesUpdated: (callback) => subscribe('hotkey:statuses-updated', callback),
     onShowOsd: (callback) => subscribe('osd:show', callback),
+    onUpdateStateUpdated: (callback) => subscribe('update:state-updated', callback),
   };
   window.api = api;
-
-  if (!handleHotkeyActions) return;
-
-  void listen<string>('hotkey:trigger', async ({ payload }) => {
-    const config = await api.getConfig();
-    const binding = config.hotkeys.find((item) => item.enabled && item.id === payload);
-    if (binding) {
-      await api.switchInput(binding.monitorId, binding.inputCode, binding.vcpCode, binding.inputLabel);
-      return;
-    }
-    const cycle = config.cycles.find((item) => item.enabled && item.id === payload);
-    if (cycle) {
-      await api.triggerCycle(cycle.id);
-      return;
-    }
-    const scene = config.scenes.find((item) => item.enabled && item.id === payload);
-    if (scene) await api.triggerScene(scene.id);
-  });
 }

@@ -9,6 +9,7 @@ import { registerIpcHandlers } from './ipcHandlers';
 import { OsdManager } from './osd';
 import { ConfigStore } from './store';
 import { TrayManager } from './tray';
+import { UpdateService } from './updater';
 
 let mainWindow: BrowserWindow | null = null;
 let isQuitting = false;
@@ -107,12 +108,32 @@ void app.whenReady().then(async () => {
   const osd = new OsdManager();
 
   let tray!: TrayManager;
+  let updater!: UpdateService;
+  const quitApp = () => {
+    isQuitting = true;
+    updater?.dispose();
+    hotkeys.unregisterAll();
+    osd.destroy();
+    tray?.destroy();
+    app.quit();
+  };
+
   const hotkeys = new HotkeyManager(store, ddc, osd, () => {
     tray?.rebuildMenu();
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send(IPC_CHANNELS.MONITORS_UPDATED, ddc.getCachedMonitors());
       mainWindow.webContents.send(IPC_CHANNELS.CONFIG_UPDATED, store.get());
     }
+  });
+
+  updater = new UpdateService({
+    onStateChange: (state) => {
+      tray?.rebuildMenu();
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send(IPC_CHANNELS.UPDATE_STATE_UPDATED, state);
+      }
+    },
+    onQuitForUpdate: quitApp,
   });
 
   tray = new TrayManager({
@@ -128,13 +149,14 @@ void app.whenReady().then(async () => {
         mainWindow.webContents.send(IPC_CHANNELS.MONITORS_UPDATED, list);
       }
     },
-    onQuit: () => {
-      isQuitting = true;
-      hotkeys.unregisterAll();
-      osd.destroy();
-      tray.destroy();
-      app.quit();
+    onCheckForUpdates: async () => {
+      await updater.checkForUpdates();
     },
+    getAvailableUpdateVersion: () => {
+      const st = updater.getState();
+      return st.status === 'available' || st.status === 'downloaded' ? st.latestVersion : null;
+    },
+    onQuit: quitApp,
   });
 
   registerIpcHandlers({
@@ -144,6 +166,7 @@ void app.whenReady().then(async () => {
     hotkeys,
     osd,
     tray,
+    updater,
     getMainWindow: () => mainWindow,
   });
 
@@ -151,6 +174,7 @@ void app.whenReady().then(async () => {
   await ddc.refreshMonitors();
   hotkeys.registerAll();
   tray.rebuildMenu();
+  updater.setAutoCheckEnabled(cfg.autoCheckUpdates);
 
   const shouldStartMinimized = cfg.startMinimized || wasLaunchedMinimized();
   if (process.platform === 'darwin' && shouldStartMinimized) {

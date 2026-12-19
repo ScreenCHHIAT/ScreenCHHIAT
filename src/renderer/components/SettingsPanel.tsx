@@ -1,17 +1,31 @@
 import React, { useState } from 'react';
-import { Bell, Download, Upload } from 'lucide-react';
-import { AppConfig } from '../../shared/types';
+import { ArrowDownToLine, Bell, Download, ExternalLink, RefreshCw, RotateCw, Upload } from 'lucide-react';
+import { AppRuntimeInfo } from '../../shared/ipc';
+import { AppConfig, UpdateState } from '../../shared/types';
+import { describeUpdateError, formatBytes } from '../../shared/update';
 
 interface SettingsPanelProps {
   config: AppConfig;
+  appInfo: AppRuntimeInfo;
+  updateState: UpdateState;
   onSaveConfig: (next: AppConfig) => Promise<void>;
   onTestOsd: () => Promise<void>;
+  onCheckForUpdates: () => Promise<void>;
+  onDownloadUpdate: () => Promise<void>;
+  onInstallUpdate: () => Promise<void>;
+  onOpenReleasePage: () => Promise<void>;
 }
 
 export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   config,
+  appInfo,
+  updateState,
   onSaveConfig,
   onTestOsd,
+  onCheckForUpdates,
+  onDownloadUpdate,
+  onInstallUpdate,
+  onOpenReleasePage,
 }) => {
   const [importText, setImportText] = useState('');
   const [importStatus, setImportStatus] = useState<string | null>(null);
@@ -37,8 +51,146 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     }
   };
 
+  const editionLabel = appInfo.edition === 'tauri' ? 'Tauri' : 'Electron';
+  const checkedAtLabel = updateState.checkedAt
+    ? new Date(updateState.checkedAt).toLocaleString()
+    : null;
+
+  const updateSummary = (() => {
+    switch (updateState.status) {
+      case 'checking':
+        return 'Checking GitHub Releases for a newer version…';
+      case 'up-to-date':
+        return `You are running the latest version (v${appInfo.version}).`;
+      case 'available':
+        return `Version v${updateState.latestVersion} is available.${
+          updateState.assetName ? ` Package: ${updateState.assetName}` : ''
+        }`;
+      case 'downloading':
+        return `Downloading v${updateState.latestVersion}… ${updateState.progress ?? 0}%${
+          updateState.totalBytes > 0
+            ? ` (${formatBytes(updateState.downloadedBytes)} / ${formatBytes(updateState.totalBytes)})`
+            : ''
+        }`;
+      case 'downloaded':
+        return `Version v${updateState.latestVersion} is downloaded and ready to install.`;
+      case 'installing':
+        return `Installing v${updateState.latestVersion} and restarting…`;
+      case 'error':
+        return describeUpdateError(updateState) ?? 'Update check failed: Unknown error';
+      default:
+        return 'Click "Check for Updates" to check GitHub Releases.';
+    }
+  })();
+
+  // A failed download or install keeps the update on offer, so the error is shown next to
+  // the summary and the action button turns into a retry.
+  const offerError =
+    updateState.status === 'available' || updateState.status === 'downloaded'
+      ? describeUpdateError(updateState)
+      : null;
+
   return (
     <div className="card-grid">
+      <div className="card">
+        <div className="card-header">
+          <div>
+            <div style={{ fontWeight: 700, fontSize: 15 }}>Software Updates</div>
+            <div className="row-sub">
+              Current version: <strong>v{appInfo.version}</strong> ({editionLabel} edition)
+              {checkedAtLabel ? ` · Last checked ${checkedAtLabel}` : ''}
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => void onCheckForUpdates()}
+              disabled={
+                updateState.status === 'checking' ||
+                updateState.status === 'downloading' ||
+                updateState.status === 'installing'
+              }
+            >
+              <RefreshCw
+                size={13}
+                className={updateState.status === 'checking' ? 'spin' : ''}
+              />
+              {updateState.status === 'checking' ? 'Checking…' : 'Check for Updates'}
+            </button>
+            {updateState.status === 'available' && (
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                onClick={() => void onDownloadUpdate()}
+              >
+                <ArrowDownToLine size={13} />
+                {!updateState.downloadUrl
+                  ? 'Open Release'
+                  : updateState.errorPhase === 'download'
+                    ? 'Retry Download'
+                    : 'Download Update'}
+              </button>
+            )}
+            {updateState.status === 'downloaded' && (
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                onClick={() => void onInstallUpdate()}
+              >
+                <RotateCw size={13} />
+                {updateState.errorPhase === 'install' ? 'Retry Install' : 'Install & Restart'}
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => void onOpenReleasePage()}
+            >
+              <ExternalLink size={13} /> Releases
+            </button>
+          </div>
+        </div>
+
+        <div
+          className={`banner ${
+            updateState.status === 'error' ? 'banner-error' : 'banner-info'
+          }`}
+          style={{ marginBottom: 12 }}
+        >
+          {updateSummary}
+        </div>
+
+        {offerError && (
+          <div className="banner banner-error" style={{ marginBottom: 12 }}>
+            {offerError}
+          </div>
+        )}
+
+        {updateState.status === 'downloading' && (
+          <div className="update-progress-track" style={{ marginBottom: 12 }}>
+            <div
+              className="update-progress-fill"
+              style={{ width: `${updateState.progress ?? 0}%` }}
+            />
+          </div>
+        )}
+
+        <div className="toggle-row">
+          <div>
+            <div style={{ fontWeight: 600 }}>Check for updates automatically</div>
+            <div className="row-sub">
+              Periodically checks GitHub Releases in the background on startup and every 6 hours.
+            </div>
+          </div>
+          <input
+            type="checkbox"
+            checked={config.autoCheckUpdates}
+            onChange={(e) => void onSaveConfig({ ...config, autoCheckUpdates: e.target.checked })}
+          />
+        </div>
+      </div>
+
       <div className="card">
         <div className="card-header">
           <div style={{ fontWeight: 700, fontSize: 15 }}>Startup & Behavior</div>

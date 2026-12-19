@@ -107,6 +107,7 @@ export interface AppConfig {
   startMinimized: boolean;
   showOsd: boolean;
   osdDurationMs: number;
+  autoCheckUpdates: boolean;
   ddcRetries: number;
   ddcRetryDelayMs: number;
   favoriteInputs: number[];
@@ -115,6 +116,44 @@ export interface AppConfig {
   hotkeys: HotkeyBinding[];
   cycles: CycleGroup[];
   scenes: ScenePreset[];
+}
+
+export type AppEdition = 'electron' | 'tauri';
+
+export type UpdateStatus =
+  | 'idle'
+  | 'checking'
+  | 'up-to-date'
+  | 'available'
+  | 'downloading'
+  | 'downloaded'
+  | 'installing'
+  | 'error';
+
+/** Which step produced `UpdateState.error`. */
+export type UpdateErrorPhase = 'check' | 'download' | 'install';
+
+export interface UpdateState {
+  status: UpdateStatus;
+  currentVersion: string;
+  latestVersion: string | null;
+  releaseNotes: string | null;
+  releaseUrl: string | null;
+  assetName: string | null;
+  /** Lower-case hex SHA-256 published for the asset; the download is verified against it. */
+  assetSha256: string | null;
+  downloadUrl: string | null;
+  downloadedPath: string | null;
+  progress: number | null;
+  downloadedBytes: number;
+  totalBytes: number;
+  checkedAt: string | null;
+  error: string | null;
+  /**
+   * Set together with `error`. A failed download or install keeps the update on offer
+   * (`status` stays 'available' / 'downloaded') so it can be retried.
+   */
+  errorPhase: UpdateErrorPhase | null;
 }
 
 export interface OsdPayload {

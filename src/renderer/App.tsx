@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { ArrowDownToLine, ExternalLink, RefreshCw, RotateCw, X } from 'lucide-react';
 import { AppRuntimeInfo } from '../shared/ipc';
-import { AppConfig, BuiltinDisplayInfo, HotkeyStatus, MonitorInfo } from '../shared/types';
+import { AppConfig, BuiltinDisplayInfo, HotkeyStatus, MonitorInfo, UpdateState } from '../shared/types';
+import { createInitialUpdateState, describeUpdateError, formatBytes } from '../shared/update';
 import { CycleManager } from './components/CycleManager';
 import { BuiltinDisplayCard } from './components/BuiltinDisplayCard';
 import { HotkeyManager } from './components/HotkeyManager';
@@ -20,9 +21,12 @@ export const App: React.FC = () => {
   const [appInfo, setAppInfo] = useState<AppRuntimeInfo>({
     version: '1.0.0',
     platform: 'win32',
+    edition: 'electron',
     isPackaged: false,
     mockMode: false,
   });
+  const [updateState, setUpdateState] = useState<UpdateState>(() => createInitialUpdateState('1.0.0'));
+  const [dismissedVersion, setDismissedVersion] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ type: 'info' | 'error'; text: string } | null>(null);
@@ -33,18 +37,20 @@ export const App: React.FC = () => {
       return;
     }
     try {
-      const [mons, builtin, cfg, sts, info] = await Promise.all([
+      const [mons, builtin, cfg, sts, info, upd] = await Promise.all([
         window.api.getMonitors(),
         window.api.getBuiltinDisplays(),
         window.api.getConfig(),
         window.api.getHotkeyStatuses(),
         window.api.getAppInfo(),
+        window.api.getUpdateState(),
       ]);
       setMonitors(mons);
       setBuiltinDisplays(builtin);
       setConfig(cfg);
       setStatuses(sts);
       setAppInfo(info);
+      setUpdateState(upd);
       setLoadError(null);
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : String(err));
@@ -58,11 +64,13 @@ export const App: React.FC = () => {
     const offBuiltin = window.api.onBuiltinDisplaysUpdated(setBuiltinDisplays);
     const offCfg = window.api.onConfigUpdated(setConfig);
     const offSt = window.api.onHotkeyStatusesUpdated(setStatuses);
+    const offUpd = window.api.onUpdateStateUpdated(setUpdateState);
     return () => {
       offMons();
       offBuiltin();
       offCfg();
       offSt();
+      offUpd();
     };
   }, [loadInitial]);
 
@@ -124,6 +132,49 @@ export const App: React.FC = () => {
     });
   };
 
+  const handleCheckForUpdates = async () => {
+    setDismissedVersion(null);
+    const next = await window.api.checkForUpdates();
+    setUpdateState(next);
+  };
+
+  const handleDownloadUpdate = async () => {
+    const next = await window.api.downloadUpdate();
+    setUpdateState(next);
+  };
+
+  const handleInstallUpdate = async () => {
+    const res = await window.api.installUpdate();
+    if (!res.ok) {
+      setNotice({
+        type: 'error',
+        text: `Failed to install update: ${res.error ?? 'Unknown error'}`,
+      });
+    }
+  };
+
+  const handleOpenReleasePage = async () => {
+    await window.api.openReleasePage();
+  };
+
+  const hasAvailableUpdate =
+    updateState.status === 'available' ||
+    updateState.status === 'downloading' ||
+    updateState.status === 'downloaded' ||
+    updateState.status === 'installing';
+
+  const showUpdateBanner =
+    hasAvailableUpdate &&
+    (updateState.status !== 'available' || dismissedVersion !== updateState.latestVersion);
+
+  // Failed downloads and installs keep the update on offer; say what went wrong in the banner.
+  const updateOfferError =
+    (updateState.status === 'available' && updateState.errorPhase === 'download') ||
+    (updateState.status === 'downloaded' && updateState.errorPhase === 'install') ||
+    (updateState.status === 'available' && updateState.errorPhase === 'install')
+      ? describeUpdateError(updateState)
+      : null;
+
   const handleRenameMonitor = async (monitorId: string, newName: string) => {
     if (!config) return;
     const aliases = { ...config.monitorAliases };
@@ -182,6 +233,7 @@ export const App: React.FC = () => {
         version={appInfo.version}
         platform={appInfo.platform}
         mockMode={appInfo.mockMode}
+        updateAvailableVersion={hasAvailableUpdate ? updateState.latestVersion : null}
       />
 
       <main className="main-content">
@@ -200,6 +252,84 @@ export const App: React.FC = () => {
             {refreshing ? 'Scanning…' : 'Refresh Monitors'}
           </button>
         </header>
+
+        {showUpdateBanner && (
+          <div className="update-banner">
+            <div className="update-banner-main">
+              <div className="update-banner-text">
+                <strong>
+                  {updateState.status === 'downloaded'
+                    ? `ScreenCHHIAT v${updateState.latestVersion} is ready to install`
+                    : updateState.status === 'downloading'
+                      ? `Downloading ScreenCHHIAT v${updateState.latestVersion}…`
+                      : updateState.status === 'installing'
+                        ? `Installing ScreenCHHIAT v${updateState.latestVersion}…`
+                        : `ScreenCHHIAT v${updateState.latestVersion} is available`}
+                </strong>
+                <span className="row-sub">
+                  {updateState.status === 'downloading'
+                    ? `${updateState.progress ?? 0}%${
+                        updateState.totalBytes > 0
+                          ? ` (${formatBytes(updateState.downloadedBytes)} / ${formatBytes(updateState.totalBytes)})`
+                          : ''
+                      }`
+                    : (updateOfferError ?? `Current version: v${appInfo.version}`)}
+                </span>
+              </div>
+              <div className="update-banner-actions">
+                {updateState.status === 'available' && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    onClick={() => void handleDownloadUpdate()}
+                  >
+                    <ArrowDownToLine size={13} />
+                    {!updateState.downloadUrl
+                      ? 'Open Release'
+                      : updateState.errorPhase === 'download'
+                        ? 'Retry Download'
+                        : 'Download Update'}
+                  </button>
+                )}
+                {updateState.status === 'downloaded' && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    onClick={() => void handleInstallUpdate()}
+                  >
+                    <RotateCw size={13} />
+                    {updateState.errorPhase === 'install' ? 'Retry Install' : 'Install & Restart'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => void handleOpenReleasePage()}
+                >
+                  <ExternalLink size={13} /> Notes
+                </button>
+                {updateState.status === 'available' && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    aria-label="Dismiss update banner"
+                    onClick={() => setDismissedVersion(updateState.latestVersion)}
+                  >
+                    <X size={13} />
+                  </button>
+                )}
+              </div>
+            </div>
+            {updateState.status === 'downloading' && (
+              <div className="update-progress-track">
+                <div
+                  className="update-progress-fill"
+                  style={{ width: `${updateState.progress ?? 0}%` }}
+                />
+              </div>
+            )}
+          </div>
+        )}
 
         {notice && (
           <div className={`banner ${notice.type === 'error' ? 'banner-error' : 'banner-info'}`}>
@@ -286,8 +416,14 @@ export const App: React.FC = () => {
         {activeTab === 'settings' && (
           <SettingsPanel
             config={config}
+            appInfo={appInfo}
+            updateState={updateState}
             onSaveConfig={handleSaveConfig}
             onTestOsd={() => window.api.testOsd()}
+            onCheckForUpdates={handleCheckForUpdates}
+            onDownloadUpdate={handleDownloadUpdate}
+            onInstallUpdate={handleInstallUpdate}
+            onOpenReleasePage={handleOpenReleasePage}
           />
         )}
       </main>

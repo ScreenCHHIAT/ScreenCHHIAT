@@ -16,7 +16,6 @@ extraResources:
     filter:
       - "**/*"
 win:
-  artifactName: "${productName}-Electron-${version}.${ext}"
   target:
     - target: nsis
       arch:
@@ -26,11 +25,16 @@ win:
         - x64
   icon: assets/icon.ico
   signAndEditExecutable: false
+# The installer and the portable build need different file names: with a shared name the
+# second target overwrites the first, and the in-app updater looks for "-Setup-".
 nsis:
+  artifactName: "${productName}-Electron-Setup-${version}.${ext}"
   oneClick: false
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
+portable:
+  artifactName: "${productName}-Electron-Portable-${version}.${ext}"
 mac:
   target:
     - target: dmg

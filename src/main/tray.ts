@@ -15,6 +15,8 @@ export class TrayManager {
   private readonly osd: OsdManager;
   private readonly onOpenSettings: () => void;
   private readonly onRefreshAll: () => Promise<void>;
+  private readonly onCheckForUpdates: () => Promise<void>;
+  private readonly getAvailableUpdateVersion: () => string | null;
   private readonly onQuit: () => void;
 
   constructor(opts: {
@@ -24,6 +26,8 @@ export class TrayManager {
     osd: OsdManager;
     onOpenSettings: () => void;
     onRefreshAll: () => Promise<void>;
+    onCheckForUpdates: () => Promise<void>;
+    getAvailableUpdateVersion: () => string | null;
     onQuit: () => void;
   }) {
     this.store = opts.store;
@@ -32,6 +36,8 @@ export class TrayManager {
     this.osd = opts.osd;
     this.onOpenSettings = opts.onOpenSettings;
     this.onRefreshAll = opts.onRefreshAll;
+    this.onCheckForUpdates = opts.onCheckForUpdates;
+    this.getAvailableUpdateVersion = opts.getAvailableUpdateVersion;
     this.onQuit = opts.onQuit;
   }
 
@@ -172,6 +178,14 @@ export class TrayManager {
         const next = this.store.save({ ...this.store.get(), launchAtStartup: item.checked });
         applyAutoStart(next.launchAtStartup);
         this.rebuildMenu();
+      },
+    });
+    const availableVersion = this.getAvailableUpdateVersion();
+    template.push({
+      label: availableVersion ? `Update Available (v${availableVersion})…` : 'Check for Updates…',
+      click: () => {
+        this.onOpenSettings();
+        void this.onCheckForUpdates();
       },
     });
     template.push({

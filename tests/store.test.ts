@@ -14,6 +14,7 @@ describe('Config defaults and sanitization', () => {
     expect(cfg.launchAtStartup).toBe(true);
     expect(cfg.startMinimized).toBe(true);
     expect(cfg.showOsd).toBe(true);
+    expect(cfg.autoCheckUpdates).toBe(true);
     expect(cfg.ddcRetries).toBeGreaterThanOrEqual(1);
     expect(cfg.brightnessPreferences).toEqual({});
   });

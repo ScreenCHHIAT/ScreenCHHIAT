@@ -5,6 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 jobs:
   windows:
@@ -23,6 +24,20 @@ jobs:
         shell: pwsh
         run: powershell -ExecutionPolicy Bypass -File native/win/build-win.ps1
 
+      - name: Smoke-test Windows DDC/CI helper
+        shell: pwsh
+        run: |
+          # Both apps read the helper's stdout. An unknown command needs no monitor and must
+          # still be answered in JSON; a helper built without a console prints nothing.
+          $out = & native/bin/ddc-win.exe unknown-command
+          if (-not $out) { throw "ddc-win.exe printed nothing" }
+          $reply = $out | ConvertFrom-Json
+          if ($reply.ok -ne $false -or $reply.error -ne "Unknown command") {
+            throw "Unexpected reply from ddc-win.exe: $out"
+          }
+          # The helper exits 1 for an unknown command; that is expected here.
+          exit 0
+
       - name: Install dependencies
         run: npm ci
 
@@ -37,6 +52,25 @@ jobs:
 
       - name: Build Electron app
         run: npm run build
+
+      - name: Package Electron installers
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npx electron-builder --win --publish never
+
+      - name: Check installer file names
+        shell: pwsh
+        run: |
+          # The in-app updater only downloads the "-Setup-" installer, so the installer and
+          # the portable build must keep these distinct names.
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          foreach ($kind in "Setup", "Portable") {
+            $file = "release/ScreenCHHIAT-Electron-$kind-$version.exe"
+            if (-not (Test-Path $file)) {
+              Get-ChildItem release -Filter *.exe | ForEach-Object { Write-Host "found: $($_.Name)" }
+              throw "Missing $file"
+            }
+          }
 
   macos:
     runs-on: macos-15-intel

@@ -1,11 +1,13 @@
 import {
   AppConfig,
+  AppEdition,
   BuiltinDisplayInfo,
   HotkeyStatus,
   MonitorInfo,
   OsdPayload,
   BrightnessResult,
   SwitchResult,
+  UpdateState,
 } from './types';
 
 export const IPC_CHANNELS = {
@@ -29,11 +31,18 @@ export const IPC_CHANNELS = {
   CONFIG_UPDATED: 'config:updated',
   HOTKEY_STATUSES_UPDATED: 'hotkey:statuses-updated',
   GET_APP_INFO: 'app:info',
+  GET_UPDATE_STATE: 'update:get-state',
+  CHECK_FOR_UPDATES: 'update:check',
+  DOWNLOAD_UPDATE: 'update:download',
+  INSTALL_UPDATE: 'update:install',
+  OPEN_RELEASE_PAGE: 'update:open-release-page',
+  UPDATE_STATE_UPDATED: 'update:state-updated',
 } as const;
 
 export interface AppRuntimeInfo {
   version: string;
   platform: NodeJS.Platform;
+  edition: AppEdition;
   isPackaged: boolean;
   mockMode: boolean;
 }
@@ -54,9 +63,15 @@ export interface WindowApi {
   getHotkeyStatuses(): Promise<HotkeyStatus[]>;
   testOsd(): Promise<void>;
   getAppInfo(): Promise<AppRuntimeInfo>;
+  getUpdateState(): Promise<UpdateState>;
+  checkForUpdates(): Promise<UpdateState>;
+  downloadUpdate(): Promise<UpdateState>;
+  installUpdate(): Promise<{ ok: boolean; error?: string }>;
+  openReleasePage(): Promise<void>;
   onMonitorsUpdated(cb: (monitors: MonitorInfo[]) => void): () => void;
   onBuiltinDisplaysUpdated(cb: (displays: BuiltinDisplayInfo[]) => void): () => void;
   onConfigUpdated(cb: (config: AppConfig) => void): () => void;
   onHotkeyStatusesUpdated(cb: (statuses: HotkeyStatus[]) => void): () => void;
   onShowOsd(cb: (payload: OsdPayload) => void): () => void;
+  onUpdateStateUpdated(cb: (state: UpdateState) => void): () => void;
 }

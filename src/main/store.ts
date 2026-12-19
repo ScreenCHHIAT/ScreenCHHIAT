@@ -9,6 +9,7 @@ export function createDefaultConfig(): AppConfig {
     startMinimized: true,
     showOsd: true,
     osdDurationMs: 2200,
+    autoCheckUpdates: true,
     ddcRetries: 2,
     ddcRetryDelayMs: 150,
     favoriteInputs: [0x0f, 0x10, 0x11, 0x12, 0x1b],
@@ -34,6 +35,8 @@ export function sanitizeConfig(raw: unknown): AppConfig {
       typeof obj.osdDurationMs === 'number' && obj.osdDurationMs >= 500 && obj.osdDurationMs <= 8000
         ? obj.osdDurationMs
         : defaults.osdDurationMs,
+    autoCheckUpdates:
+      typeof obj.autoCheckUpdates === 'boolean' ? obj.autoCheckUpdates : defaults.autoCheckUpdates,
     ddcRetries:
       typeof obj.ddcRetries === 'number' && obj.ddcRetries >= 1 && obj.ddcRetries <= 5
         ? obj.ddcRetries

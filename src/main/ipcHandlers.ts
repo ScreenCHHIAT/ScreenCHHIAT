@@ -9,6 +9,7 @@ import { HotkeyManager } from './hotkeys';
 import { OsdManager } from './osd';
 import { ConfigStore, sanitizeConfig } from './store';
 import { TrayManager } from './tray';
+import { UpdateService } from './updater';
 
 export function registerIpcHandlers(deps: {
   store: ConfigStore;
@@ -17,9 +18,10 @@ export function registerIpcHandlers(deps: {
   hotkeys: HotkeyManager;
   osd: OsdManager;
   tray: TrayManager;
+  updater: UpdateService;
   getMainWindow: () => BrowserWindow | null;
 }): void {
-  const { store, ddc, nativeBrightness, hotkeys, osd, tray, getMainWindow } = deps;
+  const { store, ddc, nativeBrightness, hotkeys, osd, tray, updater, getMainWindow } = deps;
 
   const broadcastConfigAndStatuses = (cfg: AppConfig) => {
     const statuses = hotkeys.getStatuses();
@@ -140,6 +142,7 @@ export function registerIpcHandlers(deps: {
   ipcMain.handle(IPC_CHANNELS.SAVE_CONFIG, async (_event, next: AppConfig) => {
     const saved = store.save(next);
     applyAutoStart(saved.launchAtStartup);
+    updater.setAutoCheckEnabled(saved.autoCheckUpdates);
     const hotkeyStatuses = hotkeys.registerAll();
     tray.rebuildMenu();
     const win = getMainWindow();
@@ -159,6 +162,7 @@ export function registerIpcHandlers(deps: {
       const sanitized = sanitizeConfig(parsed);
       const saved = store.save(sanitized);
       applyAutoStart(saved.launchAtStartup);
+      updater.setAutoCheckEnabled(saved.autoCheckUpdates);
       hotkeys.registerAll();
       tray.rebuildMenu();
       broadcastConfigAndStatuses(saved);
@@ -190,8 +194,29 @@ export function registerIpcHandlers(deps: {
     return {
       version: app.getVersion(),
       platform: process.platform,
+      edition: 'electron',
       isPackaged: app.isPackaged,
       mockMode: ddc.mockMode,
     };
+  });
+
+  ipcMain.handle(IPC_CHANNELS.GET_UPDATE_STATE, async () => {
+    return updater.getState();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.CHECK_FOR_UPDATES, async () => {
+    return updater.checkForUpdates();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.DOWNLOAD_UPDATE, async () => {
+    return updater.downloadUpdate();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.INSTALL_UPDATE, async () => {
+    return updater.installUpdate();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.OPEN_RELEASE_PAGE, async () => {
+    return updater.openReleasePage();
   });
 }

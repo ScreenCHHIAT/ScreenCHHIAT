@@ -1,10 +1,14 @@
+mod updater;
+
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
     fs,
+    io::Read,
     path::PathBuf,
-    process::Command,
-    sync::{Arc, Mutex},
+    process::{Command, Stdio},
+    sync::{Arc, Mutex, RwLock},
+    time::{Duration, Instant},
 };
 use tauri::{
     AppHandle, Emitter, Manager, PhysicalPosition, State, WebviewUrl, WebviewWindowBuilder,
@@ -125,6 +129,7 @@ struct AppConfig {
     start_minimized: bool,
     show_osd: bool,
     osd_duration_ms: u64,
+    auto_check_updates: bool,
     ddc_retries: u32,
     ddc_retry_delay_ms: u64,
     favorite_inputs: Vec<u32>,
@@ -141,6 +146,7 @@ impl Default for AppConfig {
             start_minimized: true,
             show_osd: true,
             osd_duration_ms: 2200,
+            auto_check_updates: true,
             ddc_retries: 2,
             ddc_retry_delay_ms: 150,
             favorite_inputs: vec![0x0f, 0x10, 0x11, 0x12, 0x1b],
@@ -182,16 +188,25 @@ struct OsdPayload {
 struct AppInfo {
     version: String,
     platform: String,
+    edition: String,
     is_packaged: bool,
     mock_mode: bool,
 }
 
 struct AppState {
     config: Mutex<AppConfig>,
+    /// Serialises every change to the config (in memory and on disk). Commands run on
+    /// background threads, so a read-modify-write must not interleave with another save.
+    config_io: Mutex<()>,
     monitors: Mutex<Vec<Monitor>>,
     statuses: Mutex<Vec<HotkeyStatus>>,
     shortcut_actions: Mutex<HashMap<u32, String>>,
+    /// DDC/CI access. Operations on one monitor hold this shared plus that monitor's lock
+    /// (see `with_monitor`); a full refresh (`list_monitors`) holds it exclusively, because it
+    /// talks to every monitor and then replaces the whole cached list.
+    ddc_bus: RwLock<()>,
     monitor_locks: Mutex<HashMap<String, Arc<Mutex<()>>>>,
+    updater: Arc<updater::UpdaterState>,
     mock: bool,
     config_path: PathBuf,
 }
@@ -208,7 +223,33 @@ fn monitor_lock(state: &AppState, monitor_id: &str) -> Arc<Mutex<()>> {
         .or_insert_with(|| Arc::new(Mutex::new(())))
         .clone()
 }
+/// Runs `f` with exclusive DDC/CI access to one monitor, and never during a full refresh.
+/// Update `state.monitors` for that monitor inside `f`, so a refresh cannot overwrite the new
+/// value with one it read earlier. Do not call `list_monitors` or `with_monitor` from `f`.
+fn with_monitor<T>(state: &AppState, monitor_id: &str, f: impl FnOnce() -> T) -> T {
+    let _bus = state.ddc_bus.read().unwrap();
+    let lock = monitor_lock(state, monitor_id);
+    let _guard = lock.lock().unwrap();
+    f()
+}
+/// Replaces the whole config, e.g. with what the settings UI sent.
 fn write_config(state: &AppState, config: AppConfig) -> Result<AppConfig, String> {
+    let _io = state.config_io.lock().unwrap();
+    persist_config(state, config)
+}
+/// Changes part of the config. The lock is held across read, modify and write, so a change
+/// made on one thread cannot be undone by another thread saving an older copy.
+fn update_config(
+    state: &AppState,
+    mutate: impl FnOnce(&mut AppConfig),
+) -> Result<AppConfig, String> {
+    let _io = state.config_io.lock().unwrap();
+    let mut config = read_config(state);
+    mutate(&mut config);
+    persist_config(state, config)
+}
+/// Callers must hold `state.config_io`.
+fn persist_config(state: &AppState, config: AppConfig) -> Result<AppConfig, String> {
     let config = sanitize_config(config);
     fs::create_dir_all(state.config_path.parent().unwrap()).map_err(|e| e.to_string())?;
     fs::write(
@@ -216,7 +257,15 @@ fn write_config(state: &AppState, config: AppConfig) -> Result<AppConfig, String
         serde_json::to_vec_pretty(&config).map_err(|e| e.to_string())?,
     )
     .map_err(|e| e.to_string())?;
-    *state.config.lock().unwrap() = config.clone();
+    let auto_check_changed = {
+        let mut current = state.config.lock().unwrap();
+        let changed = current.auto_check_updates != config.auto_check_updates;
+        *current = config.clone();
+        changed
+    };
+    if auto_check_changed {
+        state.updater.wake_auto_check();
+    }
     Ok(config)
 }
 fn helper_path(app: &AppHandle) -> Option<PathBuf> {
@@ -235,16 +284,65 @@ fn helper_path(app: &AppHandle) -> Option<PathBuf> {
     }
     candidates.into_iter().find(|path| path.exists())
 }
+const HELPER_TIMEOUT: Duration = Duration::from_secs(12);
+
+fn run_command_with_timeout(mut cmd: Command, timeout: Duration) -> Result<String, String> {
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = cmd.spawn().map_err(|e| e.to_string())?;
+
+    let stdout_pipe = child.stdout.take();
+    let stderr_pipe = child.stderr.take();
+    let stdout_thread = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(mut pipe) = stdout_pipe {
+            let _ = pipe.read_to_end(&mut buf);
+        }
+        buf
+    });
+    let stderr_thread = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(mut pipe) = stderr_pipe {
+            let _ = pipe.read_to_end(&mut buf);
+        }
+        buf
+    });
+
+    let deadline = Instant::now() + timeout;
+    let status = loop {
+        match child.try_wait().map_err(|e| e.to_string())? {
+            Some(status) => break status,
+            None if Instant::now() >= deadline => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = stdout_thread.join();
+                let _ = stderr_thread.join();
+                return Err("Native DDC helper timed out".into());
+            }
+            None => std::thread::sleep(Duration::from_millis(15)),
+        }
+    };
+
+    let stdout = stdout_thread.join().unwrap_or_default();
+    let stderr = stderr_thread.join().unwrap_or_default();
+    if !status.success() && stdout.is_empty() {
+        return Err(String::from_utf8_lossy(&stderr).to_string());
+    }
+    Ok(String::from_utf8_lossy(&stdout).trim().to_string())
+}
+
 fn run_helper(app: &AppHandle, args: &[String]) -> Result<String, String> {
     let path = helper_path(app).ok_or("Native DDC helper is not available")?;
-    let output = Command::new(path)
-        .args(args)
-        .output()
-        .map_err(|e| e.to_string())?;
-    if !output.status.success() && output.stdout.is_empty() {
-        return Err(String::from_utf8_lossy(&output.stderr).to_string());
+    let mut cmd = Command::new(path);
+    cmd.args(args);
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
     }
-    Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
+    run_command_with_timeout(cmd, HELPER_TIMEOUT)
 }
 fn mock_monitors() -> Vec<Monitor> {
     vec![
@@ -282,36 +380,50 @@ fn mock_monitors() -> Vec<Monitor> {
         },
     ]
 }
-fn list_monitors(app: &AppHandle, state: &AppState) -> Result<Vec<Monitor>, String> {
-    let mut monitors = if state.mock {
-        let cached = state.monitors.lock().unwrap().clone();
-        if cached.is_empty() {
-            mock_monitors()
-        } else {
-            cached
-        }
-    } else if cfg!(target_os = "linux") {
-        list_linux_monitors()?
-    } else {
-        serde_json::from_str(&run_helper(app, &["list".into()])?).map_err(|e| e.to_string())?
-    };
-    let config = read_config(state);
-    for monitor in &mut monitors {
-        if let Some(alias) = config
-            .monitor_aliases
-            .get(&monitor.id)
-            .filter(|s| !s.trim().is_empty())
-        {
-            monitor.name = alias.trim().to_string();
-        }
-        monitor.saved_brightness = config.brightness_preferences.get(&monitor.id).copied();
-        monitor.brightness = get_range(app, state, monitor, 0x10);
-        if monitor.current_input.is_none() {
-            monitor.current_input = get_vcp(app, state, monitor, 0x60);
-        }
-    }
+/// Replaces the cached monitor list with what `probe` reports.
+/// Exclusive: no per-monitor read or write runs while every monitor is probed, and none can
+/// slip in between probing a monitor and storing the new list. `probe` must not call
+/// `with_monitor` or `list_monitors`.
+fn replace_monitors(
+    state: &AppState,
+    probe: impl FnOnce() -> Result<Vec<Monitor>, String>,
+) -> Result<Vec<Monitor>, String> {
+    let _bus = state.ddc_bus.write().unwrap();
+    let monitors = probe()?;
     *state.monitors.lock().unwrap() = monitors.clone();
     Ok(monitors)
+}
+fn list_monitors(app: &AppHandle, state: &AppState) -> Result<Vec<Monitor>, String> {
+    replace_monitors(state, || {
+        let mut monitors = if state.mock {
+            let cached = state.monitors.lock().unwrap().clone();
+            if cached.is_empty() {
+                mock_monitors()
+            } else {
+                cached
+            }
+        } else if cfg!(target_os = "linux") {
+            list_linux_monitors()?
+        } else {
+            serde_json::from_str(&run_helper(app, &["list".into()])?).map_err(|e| e.to_string())?
+        };
+        let config = read_config(state);
+        for monitor in &mut monitors {
+            if let Some(alias) = config
+                .monitor_aliases
+                .get(&monitor.id)
+                .filter(|s| !s.trim().is_empty())
+            {
+                monitor.name = alias.trim().to_string();
+            }
+            monitor.saved_brightness = config.brightness_preferences.get(&monitor.id).copied();
+            monitor.brightness = get_range(app, state, monitor, 0x10);
+            if monitor.current_input.is_none() {
+                monitor.current_input = get_vcp(app, state, monitor, 0x60);
+            }
+        }
+        Ok(monitors)
+    })
 }
 #[cfg(target_os = "linux")]
 fn list_linux_monitors() -> Result<Vec<Monitor>, String> {
@@ -685,43 +797,60 @@ fn emit_config(app: &AppHandle, state: &AppState) {
     );
 }
 fn refresh_and_emit(app: &AppHandle, state: &AppState) -> Result<Vec<Monitor>, String> {
-    let list = list_monitors(app, state)?;
+    list_monitors(app, state)?;
+    // Send what is cached now rather than this refresh's own result: another operation may
+    // have finished in the meantime, and the UI should never be handed the older picture.
+    let list = state.monitors.lock().unwrap().clone();
     let _ = app.emit("monitors:updated", list.clone());
     let _ = rebuild_tray(app, state);
     Ok(list)
 }
 
 #[tauri::command]
-fn get_monitors(app: AppHandle, state: State<'_, AppState>) -> Vec<Monitor> {
-    let cached = state.monitors.lock().unwrap().clone();
-    if cached.is_empty() {
-        list_monitors(&app, &state).unwrap_or_default()
-    } else {
-        cached
-    }
+async fn get_monitors(app: AppHandle) -> Result<Vec<Monitor>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let cached = state.monitors.lock().unwrap().clone();
+        if cached.is_empty() {
+            list_monitors(&app, &state).unwrap_or_default()
+        } else {
+            cached
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 #[tauri::command]
-fn refresh_monitors(app: AppHandle, state: State<'_, AppState>) -> Result<Vec<Monitor>, String> {
-    refresh_and_emit(&app, &state)
+async fn refresh_monitors(app: AppHandle) -> Result<Vec<Monitor>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        refresh_and_emit(&app, &state)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 #[tauri::command]
-fn switch_input(
+async fn switch_input(
     app: AppHandle,
-    state: State<'_, AppState>,
     monitor_id: String,
     input_code: u32,
     vcp_code: Option<u32>,
     input_label: Option<String>,
-) -> SwitchResult {
-    switch_input_impl(
-        &app,
-        &state,
-        monitor_id,
-        input_code,
-        vcp_code,
-        input_label,
-        true,
-    )
+) -> Result<SwitchResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        switch_input_impl(
+            &app,
+            &state,
+            monitor_id,
+            input_code,
+            vcp_code,
+            input_label,
+            true,
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 fn switch_input_impl(
     app: &AppHandle,
@@ -755,20 +884,21 @@ fn switch_input_impl(
             error: Some("Monitor not connected".into()),
         };
     };
-    let lock = monitor_lock(state, &m.id);
-    let _guard = lock.lock().unwrap();
-    let result = set_vcp(app, state, &m, vcp_code.unwrap_or(0x60), input_code);
-    if result.is_ok() && vcp_code.unwrap_or(0x60) == 0x60 {
-        if let Some(mm) = state
-            .monitors
-            .lock()
-            .unwrap()
-            .iter_mut()
-            .find(|x| x.id == m.id)
-        {
-            mm.current_input = Some(input_code)
+    let result = with_monitor(state, &m.id, || {
+        let result = set_vcp(app, state, &m, vcp_code.unwrap_or(0x60), input_code);
+        if result.is_ok() && vcp_code.unwrap_or(0x60) == 0x60 {
+            if let Some(mm) = state
+                .monitors
+                .lock()
+                .unwrap()
+                .iter_mut()
+                .find(|x| x.id == m.id)
+            {
+                mm.current_input = Some(input_code)
+            }
         }
-    }
+        result
+    });
     let ok = result.is_ok();
     let error = result.err();
     let cfg = read_config(state);
@@ -796,7 +926,6 @@ fn switch_input_impl(
             },
         );
     }
-    drop(_guard);
     let _ = refresh_and_emit(app, state);
     SwitchResult {
         ok,
@@ -808,147 +937,173 @@ fn switch_input_impl(
     }
 }
 #[tauri::command]
-fn set_brightness(
+async fn set_brightness(
     app: AppHandle,
-    state: State<'_, AppState>,
     monitor_id: String,
     percent: i32,
-) -> BrightnessResult {
-    let monitor = state
-        .monitors
-        .lock()
-        .unwrap()
-        .iter()
-        .find(|m| m.id == monitor_id)
-        .cloned();
-    let Some(m) = monitor else {
-        return BrightnessResult {
-            ok: false,
-            monitor_id: monitor_id.clone(),
-            monitor_name: monitor_id,
-            percent,
-            error: Some("Monitor not connected".into()),
-        };
-    };
-    let Some(range) = m.brightness.clone() else {
-        return BrightnessResult {
-            ok: false,
-            monitor_id: m.id,
-            monitor_name: m.name,
-            percent,
-            error: Some("Brightness control is unsupported".into()),
-        };
-    };
-    let bounded = percent.clamp(0, 100) as u32;
-    let level = (bounded * range.max + 50) / 100;
-    let lock = monitor_lock(&state, &m.id);
-    let _guard = lock.lock().unwrap();
-    let result = set_vcp(&app, &state, &m, 0x10, level);
-    let actual = get_range(&app, &state, &m, 0x10)
-        .map(|r| (r.current * 100 / r.max.max(1)) as u32)
-        .unwrap_or(bounded);
-    drop(_guard);
-    if result.is_ok() {
-        let mut cfg = read_config(&state);
-        cfg.brightness_preferences.insert(m.id.clone(), actual);
-        let _ = write_config(&state, cfg);
-        if let Some(monitor) = state
+) -> Result<BrightnessResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let monitor = state
             .monitors
             .lock()
             .unwrap()
-            .iter_mut()
-            .find(|x| x.id == m.id)
-        {
-            monitor.brightness = get_range(&app, &state, monitor, 0x10);
-            monitor.saved_brightness = Some(actual);
+            .iter()
+            .find(|m| m.id == monitor_id)
+            .cloned();
+        let Some(m) = monitor else {
+            return BrightnessResult {
+                ok: false,
+                monitor_id: monitor_id.clone(),
+                monitor_name: monitor_id,
+                percent,
+                error: Some("Monitor not connected".into()),
+            };
+        };
+        let Some(range) = m.brightness.clone() else {
+            return BrightnessResult {
+                ok: false,
+                monitor_id: m.id,
+                monitor_name: m.name,
+                percent,
+                error: Some("Brightness control is unsupported".into()),
+            };
+        };
+        let bounded = percent.clamp(0, 100) as u32;
+        let level = (bounded * range.max + 50) / 100;
+        // The preference and the cached monitor are updated under the monitor lock too, so a
+        // refresh running alongside cannot put the previous brightness back.
+        let (result, actual) = with_monitor(&state, &m.id, || {
+            let result = set_vcp(&app, &state, &m, 0x10, level);
+            let updated_range = if result.is_ok() {
+                get_range(&app, &state, &m, 0x10)
+            } else {
+                None
+            };
+            let actual = updated_range
+                .as_ref()
+                .map(|r| (r.current * 100 / r.max.max(1)) as u32)
+                .unwrap_or(bounded);
+            if result.is_ok() {
+                let _ = update_config(&state, |cfg| {
+                    cfg.brightness_preferences.insert(m.id.clone(), actual);
+                });
+                if let Some(monitor) = state
+                    .monitors
+                    .lock()
+                    .unwrap()
+                    .iter_mut()
+                    .find(|x| x.id == m.id)
+                {
+                    monitor.brightness = updated_range.or(Some(Range {
+                        current: level,
+                        max: range.max,
+                    }));
+                    monitor.saved_brightness = Some(actual);
+                }
+            }
+            (result, actual)
+        });
+        if result.is_ok() {
+            let _ = app.emit("monitors:updated", state.monitors.lock().unwrap().clone());
+            let _ = app.emit("config:updated", read_config(&state));
         }
-        let _ = app.emit("monitors:updated", state.monitors.lock().unwrap().clone());
-        let _ = app.emit("config:updated", read_config(&state));
-    }
-    let ok = result.is_ok();
-    BrightnessResult {
-        ok,
-        monitor_id: m.id,
-        monitor_name: m.name,
-        percent: if ok { actual as i32 } else { bounded as i32 },
-        error: result.err(),
-    }
+        let ok = result.is_ok();
+        BrightnessResult {
+            ok,
+            monitor_id: m.id,
+            monitor_name: m.name,
+            percent: if ok { actual as i32 } else { bounded as i32 },
+            error: result.err(),
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 #[tauri::command]
-fn get_builtin_displays(app: AppHandle, state: State<'_, AppState>) -> Vec<BuiltinDisplay> {
-    builtin_list(&app, &state)
+async fn get_builtin_displays(app: AppHandle) -> Result<Vec<BuiltinDisplay>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        builtin_list(&app, &state)
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 #[tauri::command]
-fn set_builtin_brightness(
+async fn set_builtin_brightness(
     app: AppHandle,
-    state: State<'_, AppState>,
     display_id: String,
     percent: i32,
-) -> BrightnessResult {
-    let value = percent.clamp(0, 100) as u32;
-    #[cfg(target_os = "linux")]
-    let result = {
-        let name = display_id.strip_prefix("linux-backlight:").unwrap_or("");
-        let device_name = PathBuf::from(name);
-        let path = PathBuf::from("/sys/class/backlight").join(&device_name);
-        if !is_safe_backlight_name(name) {
-            Err("Unknown backlight device".into())
-        } else {
-            fs::read_to_string(path.join("max_brightness"))
-                .map_err(|e| e.to_string())
-                .and_then(|s| s.trim().parse::<u32>().map_err(|e| e.to_string()))
-                .and_then(|max| {
-                    fs::write(
-                        path.join("brightness"),
-                        ((value * max + 50) / 100).to_string(),
-                    )
+) -> Result<BrightnessResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let value = percent.clamp(0, 100) as u32;
+        #[cfg(target_os = "linux")]
+        let result = {
+            let name = display_id.strip_prefix("linux-backlight:").unwrap_or("");
+            let device_name = PathBuf::from(name);
+            let path = PathBuf::from("/sys/class/backlight").join(&device_name);
+            if !is_safe_backlight_name(name) {
+                Err("Unknown backlight device".into())
+            } else {
+                fs::read_to_string(path.join("max_brightness"))
                     .map_err(|e| e.to_string())
-                })
+                    .and_then(|s| s.trim().parse::<u32>().map_err(|e| e.to_string()))
+                    .and_then(|max| {
+                        fs::write(
+                            path.join("brightness"),
+                            ((value * max + 50) / 100).to_string(),
+                        )
+                        .map_err(|e| e.to_string())
+                    })
+            }
+        };
+        #[cfg(not(target_os = "linux"))]
+        let helper_result = run_helper(
+            &app,
+            &[
+                "brightness-set".into(),
+                display_id.clone(),
+                value.to_string(),
+            ],
+        )
+        .and_then(|s| {
+            let v: serde_json::Value = serde_json::from_str(&s).map_err(|e| e.to_string())?;
+            if v["ok"] == true {
+                Ok(v["name"].as_str().unwrap_or(&display_id).to_string())
+            } else {
+                Err(v["error"]
+                    .as_str()
+                    .unwrap_or("Brightness control failed")
+                    .into())
+            }
+        });
+        #[cfg(target_os = "linux")]
+        let helper_result = result.map(|()| display_id.clone());
+        let result = helper_result;
+        let name = result
+            .as_ref()
+            .cloned()
+            .unwrap_or_else(|_| display_id.clone());
+        if result.is_ok() {
+            let _ = update_config(&state, |config| {
+                config
+                    .brightness_preferences
+                    .insert(display_id.clone(), value);
+            });
+            let _ = app.emit("display:builtin-updated", builtin_list(&app, &state));
+            let _ = app.emit("config:updated", read_config(&state));
         }
-    };
-    #[cfg(not(target_os = "linux"))]
-    let helper_result = run_helper(
-        &app,
-        &[
-            "brightness-set".into(),
-            display_id.clone(),
-            value.to_string(),
-        ],
-    )
-    .and_then(|s| {
-        let v: serde_json::Value = serde_json::from_str(&s).map_err(|e| e.to_string())?;
-        if v["ok"] == true {
-            Ok(v["name"].as_str().unwrap_or(&display_id).to_string())
-        } else {
-            Err(v["error"]
-                .as_str()
-                .unwrap_or("Brightness control failed")
-                .into())
+        BrightnessResult {
+            ok: result.is_ok(),
+            monitor_id: display_id,
+            monitor_name: name,
+            percent: value as i32,
+            error: result.err(),
         }
-    });
-    #[cfg(target_os = "linux")]
-    let helper_result = result.map(|()| display_id.clone());
-    let result = helper_result;
-    let name = result
-        .as_ref()
-        .cloned()
-        .unwrap_or_else(|_| display_id.clone());
-    if result.is_ok() {
-        let mut config = read_config(&state);
-        config
-            .brightness_preferences
-            .insert(display_id.clone(), value);
-        let _ = write_config(&state, config);
-        let _ = app.emit("display:builtin-updated", builtin_list(&app, &state));
-        let _ = app.emit("config:updated", read_config(&state));
-    }
-    BrightnessResult {
-        ok: result.is_ok(),
-        monitor_id: display_id,
-        monitor_name: name,
-        percent: value as i32,
-        error: result.err(),
-    }
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 #[cfg(target_os = "linux")]
 fn builtin_list(_app: &AppHandle, state: &AppState) -> Vec<BuiltinDisplay> {
@@ -1012,9 +1167,13 @@ fn save_config(
     let cfg = write_config(&state, next)?;
     let statuses = register_shortcuts(&app, &state, &cfg);
     apply_autostart(&app, cfg.launch_at_startup);
-    let _ = refresh_and_emit(&app, &state);
     let _ = app.emit("config:updated", cfg.clone());
     let _ = app.emit("hotkey:statuses-updated", statuses.clone());
+    let app_bg = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app_bg.state::<AppState>();
+        let _ = refresh_and_emit(&app_bg, &state);
+    });
     Ok(serde_json::json!({"config":cfg,"hotkeyStatuses":statuses}))
 }
 #[tauri::command]
@@ -1033,7 +1192,11 @@ fn import_config(
                 let statuses = register_shortcuts(&app, &state, &cfg);
                 apply_autostart(&app, cfg.launch_at_startup);
                 emit_config(&app, &state);
-                let _ = refresh_and_emit(&app, &state);
+                let app_bg = app.clone();
+                tauri::async_runtime::spawn_blocking(move || {
+                    let state = app_bg.state::<AppState>();
+                    let _ = refresh_and_emit(&app_bg, &state);
+                });
                 serde_json::json!({"ok":true,"config":cfg,"hotkeyStatuses":statuses})
             }
             Err(e) => serde_json::json!({"ok":false,"error":e}),
@@ -1071,37 +1234,75 @@ fn get_app_info(app: AppHandle, state: State<'_, AppState>) -> AppInfo {
             "linux"
         }
         .into(),
+        edition: "tauri".into(),
         is_packaged: !cfg!(debug_assertions),
         mock_mode: state.mock,
     }
 }
 #[tauri::command]
-async fn trigger_cycle(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    cycle_id: String,
-) -> Result<Option<SwitchResult>, String> {
-    let cfg = read_config(&state);
-    let Some(cycle) = cfg.cycles.iter().find(|c| c.id == cycle_id).cloned() else {
-        return Ok(None);
-    };
+fn get_update_state(state: State<'_, AppState>) -> updater::UpdateState {
+    state.updater.snapshot()
+}
+#[tauri::command]
+async fn check_for_updates(app: AppHandle) -> Result<updater::UpdateState, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let next = updater::check_for_updates(&app, &state.updater);
+        let _ = rebuild_tray(&app, &state);
+        next
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+#[tauri::command]
+async fn download_update(app: AppHandle) -> Result<updater::UpdateState, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let next = updater::download_update(&app, &state.updater);
+        let _ = rebuild_tray(&app, &state);
+        next
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+#[tauri::command]
+async fn install_update(app: AppHandle) -> Result<updater::InstallResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        updater::install_update(&app, &state.updater)
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+#[tauri::command]
+fn open_release_page(state: State<'_, AppState>) -> Result<(), String> {
+    let snap = state.updater.snapshot();
+    let url = snap
+        .release_url
+        .as_deref()
+        .unwrap_or(updater::GITHUB_RELEASES_PAGE_URL);
+    updater::open_external_url(url)
+}
+fn trigger_cycle_impl(app: &AppHandle, state: &AppState, cycle_id: String) -> Option<SwitchResult> {
+    let cfg = read_config(state);
+    let cycle = cfg.cycles.iter().find(|c| c.id == cycle_id)?.clone();
     if cycle.steps.is_empty() {
-        return Ok(None);
+        return None;
     }
-    let current = state
+    let monitor = state
         .monitors
         .lock()
         .unwrap()
         .iter()
         .find(|m| m.id == cycle.monitor_id)
-        .and_then(|m| get_vcp(&app, &state, m, 0x60));
-    let Some(next) = next_cycle_index(&cycle.steps, current, cycle.last_step_index) else {
-        return Ok(None);
-    };
+        .cloned();
+    let current =
+        monitor.and_then(|m| with_monitor(state, &m.id, || get_vcp(app, state, &m, 0x60)));
+    let next = next_cycle_index(&cycle.steps, current, cycle.last_step_index)?;
     let step = &cycle.steps[next];
     let res = switch_input_impl(
-        &app,
-        &state,
+        app,
+        state,
         cycle.monitor_id.clone(),
         step.input_code,
         Some(step.vcp_code),
@@ -1109,17 +1310,17 @@ async fn trigger_cycle(
         false,
     );
     if res.ok {
-        let mut c = read_config(&state);
-        if let Some(g) = c.cycles.iter_mut().find(|x| x.id == cycle_id) {
-            g.last_step_index = Some(next)
-        }
-        let _ = write_config(&state, c);
-        emit_config(&app, &state);
-        let _ = rebuild_tray(&app, &state);
+        let _ = update_config(state, |c| {
+            if let Some(g) = c.cycles.iter_mut().find(|x| x.id == cycle_id) {
+                g.last_step_index = Some(next)
+            }
+        });
+        emit_config(app, state);
+        let _ = rebuild_tray(app, state);
     }
     if cfg.show_osd {
         show_osd(
-            &app,
+            app,
             OsdPayload {
                 title: if res.ok {
                     step.label.clone()
@@ -1143,23 +1344,29 @@ async fn trigger_cycle(
             },
         )
     }
-    Ok(Some(res))
+    Some(res)
 }
+
 #[tauri::command]
-async fn trigger_scene(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    scene_id: String,
-) -> Result<Vec<SwitchResult>, String> {
-    let cfg = read_config(&state);
+async fn trigger_cycle(app: AppHandle, cycle_id: String) -> Result<Option<SwitchResult>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        trigger_cycle_impl(&app, &state, cycle_id)
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+fn trigger_scene_impl(app: &AppHandle, state: &AppState, scene_id: String) -> Vec<SwitchResult> {
+    let cfg = read_config(state);
     let Some(scene) = cfg.scenes.iter().find(|s| s.id == scene_id).cloned() else {
-        return Ok(vec![]);
+        return vec![];
     };
     let mut out = vec![];
     for target in scene.targets {
         out.push(switch_input_impl(
-            &app,
-            &state,
+            app,
+            state,
             target.monitor_id,
             target.input_code,
             Some(target.vcp_code),
@@ -1170,7 +1377,7 @@ async fn trigger_scene(
     if cfg.show_osd {
         let all = out.iter().all(|r| r.ok);
         show_osd(
-            &app,
+            app,
             OsdPayload {
                 title: if all {
                     format!("Scene: {}", scene.name)
@@ -1202,7 +1409,35 @@ async fn trigger_scene(
             },
         );
     }
-    Ok(out)
+    out
+}
+
+#[tauri::command]
+async fn trigger_scene(app: AppHandle, scene_id: String) -> Result<Vec<SwitchResult>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        trigger_scene_impl(&app, &state, scene_id)
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+fn parse_shortcut(acc: &str) -> Result<tauri_plugin_global_shortcut::Shortcut, String> {
+    let normalized = acc
+        .split('+')
+        .map(|part| {
+            let trimmed = part.trim();
+            if trimmed.eq_ignore_ascii_case("Return") {
+                "Enter"
+            } else {
+                trimmed
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("+");
+    normalized
+        .parse::<tauri_plugin_global_shortcut::Shortcut>()
+        .map_err(|error| error.to_string())
 }
 
 fn register_shortcuts(app: &AppHandle, state: &AppState, cfg: &AppConfig) -> Vec<HotkeyStatus> {
@@ -1233,7 +1468,7 @@ fn register_shortcuts(app: &AppHandle, state: &AppState, cfg: &AppConfig) -> Vec
         } else if !used.insert(norm) {
             Some("Duplicate shortcut already assigned in app".into())
         } else {
-            match acc.parse::<tauri_plugin_global_shortcut::Shortcut>() {
+            match parse_shortcut(&acc) {
                 Ok(shortcut) => match app.global_shortcut().register(shortcut.clone()) {
                     Ok(()) => {
                         state
@@ -1245,7 +1480,7 @@ fn register_shortcuts(app: &AppHandle, state: &AppState, cfg: &AppConfig) -> Vec
                     }
                     Err(error) => Some(error.to_string()),
                 },
-                Err(error) => Some(error.to_string()),
+                Err(error) => Some(error),
             }
         };
         statuses.push(HotkeyStatus {
@@ -1269,6 +1504,42 @@ fn apply_autostart(app: &AppHandle, enabled: bool) {
         let _ = manager.disable();
     }
 }
+fn execute_hotkey_action(app: AppHandle, action_id: String) {
+    let state = app.state::<AppState>();
+    let cfg = read_config(&state);
+    if let Some(binding) = cfg
+        .hotkeys
+        .iter()
+        .find(|item| item.enabled && item.id == action_id)
+        .cloned()
+    {
+        let _ = switch_input_impl(
+            &app,
+            &state,
+            binding.monitor_id,
+            binding.input_code,
+            Some(binding.vcp_code),
+            Some(binding.input_label),
+            true,
+        );
+        return;
+    }
+    if cfg
+        .cycles
+        .iter()
+        .any(|item| item.enabled && item.id == action_id)
+    {
+        let _ = trigger_cycle_impl(&app, &state, action_id);
+        return;
+    }
+    if cfg
+        .scenes
+        .iter()
+        .any(|item| item.enabled && item.id == action_id)
+    {
+        let _ = trigger_scene_impl(&app, &state, action_id);
+    }
+}
 fn handle_shortcut(
     app: &AppHandle,
     shortcut: &tauri_plugin_global_shortcut::Shortcut,
@@ -1283,7 +1554,10 @@ fn handle_shortcut(
             .get(&shortcut.id())
             .cloned()
         {
-            let _ = app.emit("hotkey:trigger", action_id);
+            let app = app.clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                execute_hotkey_action(app, action_id);
+            });
         }
     }
 }
@@ -1432,6 +1706,17 @@ fn rebuild_tray(app: &AppHandle, state: &AppState) -> tauri::Result<()> {
         config.launch_at_startup,
         None::<&str>,
     )?));
+    let update_label = match state.updater.available_version() {
+        Some(v) => format!("Update Available (v{v})…"),
+        None => "Check for Updates…".into(),
+    };
+    items.push(Box::new(MenuItem::with_id(
+        app,
+        "check_updates",
+        update_label,
+        true,
+        None::<&str>,
+    )?));
     items.push(Box::new(MenuItem::with_id(
         app,
         "open",
@@ -1486,10 +1771,15 @@ pub fn run() {
                 .unwrap_or_default();
             let state = AppState {
                 config: Mutex::new(config),
+                config_io: Mutex::new(()),
                 monitors: Mutex::new(vec![]),
                 statuses: Mutex::new(vec![]),
                 shortcut_actions: Mutex::new(HashMap::new()),
+                ddc_bus: RwLock::new(()),
                 monitor_locks: Mutex::new(HashMap::new()),
+                updater: Arc::new(updater::UpdaterState::new(
+                    app.package_info().version.to_string(),
+                )),
                 mock: std::env::var("MOCK_DDC").as_deref() == Ok("1"),
                 config_path: path,
             };
@@ -1512,12 +1802,13 @@ pub fn run() {
                 MenuItem::with_id(app, "refresh", "Refresh Monitors", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit ScreenCHHIAT", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&open, &refresh, &quit])?;
-            let icon = app
-                .default_window_icon()
-                .cloned()
-                .ok_or("default window icon is missing")?;
-            TrayIconBuilder::with_id("screenchhiat")
-                .icon(icon)
+            let tray_builder = TrayIconBuilder::with_id("screenchhiat");
+            #[cfg(target_os = "macos")]
+            let tray_builder =
+                tray_builder.icon_templated(tauri::include_image!("../assets/trayTemplate@2x.png"));
+            #[cfg(not(target_os = "macos"))]
+            let tray_builder = tray_builder.icon(tauri::include_image!("../assets/tray.png"));
+            tray_builder
                 .tooltip("ScreenCHHIAT")
                 .menu(&menu)
                 .show_menu_on_left_click(false)
@@ -1526,18 +1817,31 @@ pub fn run() {
                         show_main_window(app);
                     }
                     "refresh" => {
-                        let s = app.state::<AppState>();
-                        let _ = refresh_and_emit(app, &s);
+                        let app = app.clone();
+                        tauri::async_runtime::spawn_blocking(move || {
+                            let s = app.state::<AppState>();
+                            let _ = refresh_and_emit(&app, &s);
+                        });
                     }
                     "startup" => {
                         let s = app.state::<AppState>();
-                        let mut config = read_config(&s);
-                        config.launch_at_startup = !config.launch_at_startup;
-                        if let Ok(saved) = write_config(&s, config) {
+                        let toggled = update_config(&s, |config| {
+                            config.launch_at_startup = !config.launch_at_startup;
+                        });
+                        if let Ok(saved) = toggled {
                             apply_autostart(app, saved.launch_at_startup);
                             let _ = app.emit("config:updated", saved);
                             let _ = rebuild_tray(app, &s);
                         }
+                    }
+                    "check_updates" => {
+                        show_main_window(app);
+                        let app = app.clone();
+                        tauri::async_runtime::spawn_blocking(move || {
+                            let s = app.state::<AppState>();
+                            let _ = updater::check_for_updates(&app, &s.updater);
+                            let _ = rebuild_tray(&app, &s);
+                        });
                     }
                     "quit" => app.exit(0),
                     id => {
@@ -1545,31 +1849,36 @@ pub fn run() {
                         match parts.as_slice() {
                             ["input", monitor_id, code] => {
                                 if let Ok(code) = code.parse::<u32>() {
-                                    let s = app.state::<AppState>();
-                                    let _ = switch_input(
-                                        app.clone(),
-                                        s,
-                                        (*monitor_id).into(),
-                                        code,
-                                        Some(0x60),
-                                        Some(label_for(code)),
-                                    );
+                                    let app = app.clone();
+                                    let monitor_id = (*monitor_id).to_string();
+                                    tauri::async_runtime::spawn_blocking(move || {
+                                        let s = app.state::<AppState>();
+                                        let _ = switch_input_impl(
+                                            &app,
+                                            &s,
+                                            monitor_id,
+                                            code,
+                                            Some(0x60),
+                                            Some(label_for(code)),
+                                            true,
+                                        );
+                                    });
                                 }
                             }
                             ["cycle", cycle_id] => {
                                 let app = app.clone();
                                 let id = (*cycle_id).to_string();
-                                tauri::async_runtime::spawn(async move {
+                                tauri::async_runtime::spawn_blocking(move || {
                                     let s = app.state::<AppState>();
-                                    let _ = trigger_cycle(app.clone(), s, id).await;
+                                    let _ = trigger_cycle_impl(&app, &s, id);
                                 });
                             }
                             ["scene", scene_id] => {
                                 let app = app.clone();
                                 let id = (*scene_id).to_string();
-                                tauri::async_runtime::spawn(async move {
+                                tauri::async_runtime::spawn_blocking(move || {
                                     let s = app.state::<AppState>();
-                                    let _ = trigger_scene(app.clone(), s, id).await;
+                                    let _ = trigger_scene_impl(&app, &s, id);
                                 });
                             }
                             _ => {}
@@ -1593,6 +1902,24 @@ pub fn run() {
                 let state = app_handle.state::<AppState>();
                 let _ = refresh_and_emit(&app_handle, &state);
             });
+            let update_handle = app.handle().clone();
+            std::thread::spawn(move || {
+                let state = update_handle.state::<AppState>();
+                state.updater.register_auto_check_thread();
+                let mut schedule = updater::AutoCheckSchedule::new(Instant::now());
+                loop {
+                    let enabled = read_config(&state).auto_check_updates;
+                    let (check_now, wait) = schedule.tick(enabled, Instant::now());
+                    if check_now {
+                        let _ = updater::check_for_updates(&update_handle, &state.updater);
+                        let _ = rebuild_tray(&update_handle, &state);
+                        continue;
+                    }
+                    // Woken early when the setting changes (see `persist_config`). A spurious
+                    // wake-up only asks the schedule again.
+                    std::thread::park_timeout(wait);
+                }
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -1610,7 +1937,12 @@ pub fn run() {
             import_config,
             get_hotkey_statuses,
             test_osd,
-            get_app_info
+            get_app_info,
+            get_update_state,
+            check_for_updates,
+            download_update,
+            install_update,
+            open_release_page
         ])
         .run(tauri::generate_context!())
         .expect("error while running ScreenCHHIAT Tauri edition");
@@ -1634,6 +1966,7 @@ mod tests {
         assert!(config.launch_at_startup);
         assert!(config.start_minimized);
         assert!(config.show_osd);
+        assert!(config.auto_check_updates);
         assert_eq!(config.osd_duration_ms, 2200);
         assert_eq!(config.favorite_inputs, [0x0f, 0x10, 0x11, 0x12, 0x1b]);
     }
@@ -1689,15 +2022,32 @@ mod tests {
 
     #[test]
     fn hotkey_recorder_accelerators_parse_in_tauri() {
-        assert!(
-            "CommandOrControl+Alt+1"
-                .parse::<tauri_plugin_global_shortcut::Shortcut>()
-                .is_ok()
-        );
-        assert!(
-            "F9".parse::<tauri_plugin_global_shortcut::Shortcut>()
-                .is_ok()
-        );
+        for acc in [
+            "CommandOrControl+Alt+1",
+            "Control+Alt+1",
+            "CommandOrControl+Shift+A",
+            "CommandOrControl+Alt+num1",
+            "CommandOrControl+Up",
+            "CommandOrControl+Enter",
+            "CommandOrControl+Return",
+            "Alt+-",
+            "Alt+=",
+            "Alt+[",
+            "Alt+]",
+            "Alt+\\",
+            "Alt+;",
+            "Alt+'",
+            "Alt+,",
+            "Alt+.",
+            "Alt+/",
+            "Alt+`",
+            "F9",
+        ] {
+            assert!(
+                parse_shortcut(acc).is_ok(),
+                "expected accelerator `{acc}` to parse in Tauri"
+            );
+        }
     }
 
     #[test]
@@ -1727,5 +2077,219 @@ mod tests {
         assert!(!is_safe_backlight_name(""));
         assert!(!is_safe_backlight_name(".."));
         assert!(!is_safe_backlight_name("../brightness"));
+    }
+
+    #[test]
+    fn updater_semver_and_asset_selection_match_release_layout() {
+        assert!(updater::is_newer_version("1.2.1", "v1.3.0"));
+        assert!(updater::is_newer_version("1.2.1", "1.10.0"));
+        assert!(!updater::is_newer_version("1.2.1", "v1.2.1"));
+        assert!(!updater::is_newer_version("1.3.0", "1.3.0-rc.1"));
+
+        let assets = vec![
+            updater::GitHubReleaseAsset {
+                name: "ScreenCHHIAT-Electron-Setup-1.3.0.exe".into(),
+                browser_download_url: "https://example.com/electron.exe".into(),
+                size: Some(100),
+                digest: None,
+            },
+            updater::GitHubReleaseAsset {
+                name: "ScreenCHHIAT_1.3.0_x64-setup.exe".into(),
+                browser_download_url: "https://example.com/tauri-setup.exe".into(),
+                size: Some(100),
+                digest: None,
+            },
+            updater::GitHubReleaseAsset {
+                name: "ScreenCHHIAT-Tauri-1.3.0-universal.dmg".into(),
+                browser_download_url: "https://example.com/tauri.dmg".into(),
+                size: Some(100),
+                digest: None,
+            },
+        ];
+
+        assert_eq!(
+            updater::select_tauri_asset(&assets, "darwin", "aarch64").map(|a| a.name),
+            Some("ScreenCHHIAT-Tauri-1.3.0-universal.dmg".into())
+        );
+        assert_eq!(
+            updater::select_tauri_asset(&assets, "win32", "x86_64").map(|a| a.name),
+            Some("ScreenCHHIAT_1.3.0_x64-setup.exe".into())
+        );
+        assert_eq!(
+            updater::resolve_mac_app_bundle(std::path::Path::new(
+                "/Applications/ScreenCHHIAT.app/Contents/MacOS/ScreenCHHIAT"
+            )),
+            Some(PathBuf::from("/Applications/ScreenCHHIAT.app"))
+        );
+    }
+
+    #[test]
+    fn auto_check_schedule_follows_the_setting() {
+        let start = Instant::now();
+        let secs = Duration::from_secs;
+        let six_hours = secs(6 * 60 * 60);
+
+        // On at startup: first check after 8 s, then every six hours.
+        let mut schedule = updater::AutoCheckSchedule::new(start);
+        assert_eq!(schedule.tick(true, start), (false, secs(8)));
+        assert_eq!(schedule.tick(true, start + secs(3)), (false, secs(5)));
+        assert_eq!(schedule.tick(true, start + secs(8)), (true, six_hours));
+        assert_eq!(
+            schedule.tick(true, start + secs(20)),
+            (false, six_hours - secs(12))
+        );
+        assert_eq!(
+            schedule.tick(true, start + secs(8) + six_hours),
+            (true, six_hours)
+        );
+
+        // Turned off: nothing runs, however much time passes.
+        let later = start + six_hours * 3;
+        assert!(!schedule.tick(false, later).0);
+        assert!(!schedule.tick(false, later + six_hours).0);
+
+        // Turned back on: a check follows 8 s later, not at the old six-hour tick.
+        let on_again = later + six_hours + secs(60);
+        assert_eq!(schedule.tick(true, on_again), (false, secs(8)));
+        assert_eq!(schedule.tick(true, on_again + secs(8)), (true, six_hours));
+
+        // Off at startup: no check until the setting is turned on.
+        let mut schedule = updater::AutoCheckSchedule::new(start);
+        assert!(!schedule.tick(false, start + secs(8)).0);
+        assert_eq!(schedule.tick(true, start + secs(30)), (false, secs(8)));
+    }
+
+    #[test]
+    fn refresh_cannot_restore_a_value_changed_while_it_was_probing() {
+        let state = Arc::new(AppState {
+            config: Mutex::new(AppConfig::default()),
+            config_io: Mutex::new(()),
+            monitors: Mutex::new(mock_monitors()),
+            statuses: Mutex::new(vec![]),
+            shortcut_actions: Mutex::new(HashMap::new()),
+            ddc_bus: RwLock::new(()),
+            monitor_locks: Mutex::new(HashMap::new()),
+            updater: Arc::new(updater::UpdaterState::new("1.0.0".into())),
+            mock: true,
+            config_path: std::env::temp_dir().join("screenchhiat-unused-config.json"),
+        });
+        let monitor_id = mock_monitors()[0].id.clone();
+        let brightness = |state: &AppState| {
+            state
+                .monitors
+                .lock()
+                .unwrap()
+                .iter()
+                .find(|m| m.id == monitor_id)
+                .and_then(|m| m.brightness.as_ref().map(|range| range.current))
+        };
+
+        for value in 1..=20u32 {
+            // A refresh that has read every monitor and is still working when the write
+            // below arrives.
+            let (probing, started) = std::sync::mpsc::channel();
+            let refresh = {
+                let state = state.clone();
+                std::thread::spawn(move || {
+                    replace_monitors(&state, || {
+                        let seen = state.monitors.lock().unwrap().clone();
+                        probing.send(()).unwrap();
+                        std::thread::sleep(Duration::from_millis(5));
+                        Ok(seen)
+                    })
+                })
+            };
+            started.recv().unwrap();
+            with_monitor(&state, &monitor_id, || {
+                update_mock_monitor(
+                    &mut state.monitors.lock().unwrap(),
+                    &monitor_id,
+                    0x10,
+                    value,
+                )
+            })
+            .unwrap();
+            refresh.join().unwrap().unwrap();
+            assert_eq!(
+                brightness(&state),
+                Some(value),
+                "the refresh put an older value back"
+            );
+        }
+    }
+
+    #[test]
+    fn concurrent_config_updates_do_not_lose_each_other() {
+        let dir =
+            std::env::temp_dir().join(format!("screenchhiat-config-test-{}", std::process::id()));
+        let state = Arc::new(AppState {
+            config: Mutex::new(AppConfig::default()),
+            config_io: Mutex::new(()),
+            monitors: Mutex::new(vec![]),
+            statuses: Mutex::new(vec![]),
+            shortcut_actions: Mutex::new(HashMap::new()),
+            ddc_bus: RwLock::new(()),
+            monitor_locks: Mutex::new(HashMap::new()),
+            updater: Arc::new(updater::UpdaterState::new("1.0.0".into())),
+            mock: true,
+            config_path: dir.join("config.json"),
+        });
+
+        let threads: Vec<_> = (0..16u32)
+            .map(|i| {
+                let state = state.clone();
+                std::thread::spawn(move || {
+                    update_config(&state, |cfg| {
+                        // Widen the read-modify-write window so a missing lock shows up.
+                        std::thread::sleep(Duration::from_millis(2));
+                        cfg.brightness_preferences.insert(format!("monitor-{i}"), i);
+                    })
+                    .unwrap();
+                })
+            })
+            .collect();
+        for thread in threads {
+            thread.join().unwrap();
+        }
+
+        let on_disk: AppConfig =
+            serde_json::from_slice(&fs::read(&state.config_path).unwrap()).unwrap();
+        let _ = fs::remove_dir_all(&dir);
+        assert_eq!(read_config(&state).brightness_preferences.len(), 16);
+        assert_eq!(on_disk.brightness_preferences.len(), 16);
+    }
+
+    #[test]
+    fn updater_only_trusts_github_release_urls_and_sha256_digests() {
+        let asset = "https://github.com/ScreenCHHIAT/ScreenCHHIAT/releases/download/v1.3.0/ScreenCHHIAT_1.3.0_x64-setup.exe";
+        assert!(updater::is_trusted_download_url(asset));
+        assert!(!updater::is_trusted_download_url(
+            "https://github.com/someone/else/releases/download/v9/x.exe"
+        ));
+        assert!(!updater::is_trusted_download_url(
+            "https://example.com/ScreenCHHIAT/ScreenCHHIAT/releases/download/v9/x.exe"
+        ));
+        assert!(!updater::is_trusted_download_url(
+            "https://github.com@example.com/ScreenCHHIAT/ScreenCHHIAT/releases/download/v9/x.exe"
+        ));
+        assert!(!updater::is_trusted_download_url(
+            &asset.replace("https:", "http:")
+        ));
+
+        assert!(updater::is_trusted_release_page_url(
+            "https://github.com/ScreenCHHIAT/ScreenCHHIAT/releases/tag/v1.3.0"
+        ));
+        assert!(!updater::is_trusted_release_page_url(
+            "https://example.com/&calc.exe"
+        ));
+        assert!(!updater::is_trusted_release_page_url("not a url"));
+
+        let hex = "AB".repeat(32);
+        assert_eq!(
+            updater::parse_sha256_digest(&format!("sha256:{hex}")),
+            Some(hex.to_lowercase())
+        );
+        assert_eq!(updater::parse_sha256_digest("sha256:abc"), None);
+        assert_eq!(updater::parse_sha256_digest(&format!("sha512:{hex}")), None);
     }
 }

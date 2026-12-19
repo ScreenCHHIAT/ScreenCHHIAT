@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { WindowApi } from '../shared/ipc';
-import type { AppConfig, BuiltinDisplayInfo, HotkeyStatus, MonitorInfo, OsdPayload } from '../shared/types';
+import type { AppConfig, BuiltinDisplayInfo, HotkeyStatus, MonitorInfo, OsdPayload, UpdateState } from '../shared/types';
 
 // Keep channel strings inline so this preload script runs cleanly under
 // Electron's default sandbox (which forbids relative require() calls).
@@ -25,6 +25,12 @@ const CHANNELS = {
   CONFIG_UPDATED: 'config:updated',
   HOTKEY_STATUSES_UPDATED: 'hotkey:statuses-updated',
   GET_APP_INFO: 'app:info',
+  GET_UPDATE_STATE: 'update:get-state',
+  CHECK_FOR_UPDATES: 'update:check',
+  DOWNLOAD_UPDATE: 'update:download',
+  INSTALL_UPDATE: 'update:install',
+  OPEN_RELEASE_PAGE: 'update:open-release-page',
+  UPDATE_STATE_UPDATED: 'update:state-updated',
 } as const;
 
 function subscribe<T>(channel: string, cb: (payload: T) => void): () => void {
@@ -54,6 +60,11 @@ const api: WindowApi = {
   getHotkeyStatuses: () => ipcRenderer.invoke(CHANNELS.GET_HOTKEY_STATUSES),
   testOsd: () => ipcRenderer.invoke(CHANNELS.TEST_OSD),
   getAppInfo: () => ipcRenderer.invoke(CHANNELS.GET_APP_INFO),
+  getUpdateState: () => ipcRenderer.invoke(CHANNELS.GET_UPDATE_STATE),
+  checkForUpdates: () => ipcRenderer.invoke(CHANNELS.CHECK_FOR_UPDATES),
+  downloadUpdate: () => ipcRenderer.invoke(CHANNELS.DOWNLOAD_UPDATE),
+  installUpdate: () => ipcRenderer.invoke(CHANNELS.INSTALL_UPDATE),
+  openReleasePage: () => ipcRenderer.invoke(CHANNELS.OPEN_RELEASE_PAGE),
   onMonitorsUpdated: (cb: (monitors: MonitorInfo[]) => void) =>
     subscribe(CHANNELS.MONITORS_UPDATED, cb),
   onBuiltinDisplaysUpdated: (cb: (displays: BuiltinDisplayInfo[]) => void) =>
@@ -64,6 +75,8 @@ const api: WindowApi = {
     subscribe(CHANNELS.HOTKEY_STATUSES_UPDATED, cb),
   onShowOsd: (cb: (payload: OsdPayload) => void) =>
     subscribe(CHANNELS.SHOW_OSD, cb),
+  onUpdateStateUpdated: (cb: (state: UpdateState) => void) =>
+    subscribe(CHANNELS.UPDATE_STATE_UPDATED, cb),
 };
 
 contextBridge.exposeInMainWorld('api', api);

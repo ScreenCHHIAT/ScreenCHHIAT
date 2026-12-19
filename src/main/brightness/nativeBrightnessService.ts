@@ -20,7 +20,10 @@ export class NativeBrightnessService {
       return [];
     }
     try {
-      const { stdout } = await execFileAsync(helper, ['brightness-list'], { timeout: 8000 });
+      const { stdout } = await execFileAsync(helper, ['brightness-list'], {
+        timeout: 8000,
+        windowsHide: true,
+      });
       const parsed = JSON.parse(stdout.trim() || '[]') as BuiltinDisplayInfo[];
       return Array.isArray(parsed)
         ? parsed.filter(
@@ -62,7 +65,7 @@ export class NativeBrightnessService {
       const { stdout } = await execFileAsync(
         helper,
         ['brightness-set', displayId, String(boundedPercent)],
-        { timeout: 8000 },
+        { timeout: 8000, windowsHide: true },
       );
       const result = JSON.parse(stdout.trim()) as { ok: boolean; name?: string; error?: string };
       return {

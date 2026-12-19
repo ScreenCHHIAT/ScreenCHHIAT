@@ -13,6 +13,9 @@ if (-not (Test-Path $csc)) {
 $src = Join-Path $scriptDir "ddc-win.cs"
 $out = Join-Path $outDir "ddc-win.exe"
 
+# Keep /target:exe. The helper sets Console.OutputEncoding and reports through stdout, which
+# needs a console: a /target:winexe build has none and throws before printing anything.
+# No window appears either way, because both apps start it with CREATE_NO_WINDOW / windowsHide.
 & $csc /nologo /optimize /target:exe /reference:System.Management.dll /out:$out $src
 if ($LASTEXITCODE -ne 0) {
     throw "csc.exe compilation failed with exit code $LASTEXITCODE"

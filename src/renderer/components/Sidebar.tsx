@@ -12,6 +12,7 @@ interface SidebarProps {
   version: string;
   platform: string;
   mockMode: boolean;
+  updateAvailableVersion?: string | null;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -23,6 +24,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   version,
   platform,
   mockMode,
+  updateAvailableVersion,
 }) => {
   const items: { id: NavTab; label: string; icon: React.ReactNode; badge?: number }[] = [
     { id: 'monitors', label: 'Monitors', icon: <Monitor size={17} />, badge: monitorCount },
@@ -62,13 +64,28 @@ export const Sidebar: React.FC<SidebarProps> = ({
             {item.icon}
             <span>{item.label}</span>
             {typeof item.badge === 'number' && <span className="nav-badge">{item.badge}</span>}
+            {item.id === 'settings' && updateAvailableVersion && (
+              <span className="nav-update-dot" title={`Update v${updateAvailableVersion} available`} />
+            )}
           </button>
         ))}
       </nav>
 
       <div className="sidebar-footer">
-        <div>
-          <strong>v{version}</strong> · {platformName}
+        <div className="sidebar-version-row">
+          <span>
+            <strong>v{version}</strong> · {platformName}
+          </span>
+          {updateAvailableVersion && (
+            <button
+              type="button"
+              className="update-pill"
+              onClick={() => onSelectTab('settings')}
+              title={`Version v${updateAvailableVersion} is available`}
+            >
+              v{updateAvailableVersion}
+            </button>
+          )}
         </div>
         <div className="muted">
           {mockMode ? 'Demo DDC Mode (MOCK_DDC=1)' : 'Native DDC/CI Active'}
