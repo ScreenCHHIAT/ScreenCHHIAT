@@ -28,8 +28,9 @@ const INITIAL_AUTO_CHECK_DELAY_MS = 8_000;
 const AUTO_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
 export function resolveMacAppBundlePath(execPath: string): string | null {
-  const normalized = path.resolve(execPath);
-  const marker = `${path.sep}Contents${path.sep}MacOS${path.sep}`;
+  // A macOS path, so POSIX rules apply whichever platform this runs on (CI runs it on Windows).
+  const normalized = path.posix.resolve(execPath);
+  const marker = '/Contents/MacOS/';
   const idx = normalized.indexOf(marker);
   if (idx === -1) return null;
   const bundlePath = normalized.slice(0, idx);
