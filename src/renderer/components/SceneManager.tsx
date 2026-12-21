@@ -146,7 +146,7 @@ export const SceneManager: React.FC<SceneManagerProps> = ({
                 </label>
 
                 {included && target && (
-                  <div style={{ width: 320 }}>
+                  <div style={{ flex: '1 1 220px', maxWidth: 320, minWidth: 0 }}>
                     <InputPicker
                       supportedInputs={mon.supportedInputs}
                       vcpCode={target.vcpCode}
@@ -211,7 +211,7 @@ export const SceneManager: React.FC<SceneManagerProps> = ({
                         .join(' · ')}
                     </div>
                   </div>
-                  <div style={{ display: 'flex', gap: 8 }}>
+                  <div className="row-actions">
                     <button
                       type="button"
                       className="btn btn-sm"

@@ -101,7 +101,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
               {checkedAtLabel ? ` · Last checked ${checkedAtLabel}` : ''}
             </div>
           </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <div className="row-actions">
             <button
               type="button"
               className="btn btn-sm"
@@ -309,7 +309,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
             <div style={{ fontWeight: 700, fontSize: 15 }}>Backup & Restore Configuration</div>
             <div className="row-sub">Export or import your hotkeys, cycles, and scenes as JSON.</div>
           </div>
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div className="row-actions">
             <button type="button" className="btn btn-sm" onClick={() => void handleExport()}>
               <Download size={13} /> Export JSON
             </button>

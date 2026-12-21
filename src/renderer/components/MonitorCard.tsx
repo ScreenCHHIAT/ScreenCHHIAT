@@ -63,10 +63,10 @@ export const MonitorCard: React.FC<MonitorCardProps> = ({
           <div className="monitor-title-row">
             <MonitorIcon size={18} color="#38bdf8" />
             {editingName ? (
-              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center', flex: '0 1 300px', minWidth: 0 }}>
                 <input
                   className="input"
-                  style={{ width: 220 }}
+                  style={{ flex: '1 1 0', minWidth: 0 }}
                   value={draftName}
                   onChange={(e) => setDraftName(e.target.value)}
                   onKeyDown={(e) => {

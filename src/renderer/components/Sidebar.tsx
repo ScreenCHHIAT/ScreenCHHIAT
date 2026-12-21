@@ -41,13 +41,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
         ? 'Linux'
         : platform;
 
+  const ddcModeText = mockMode ? 'Demo DDC Mode (MOCK_DDC=1)' : 'Native DDC/CI Active';
   return (
     <aside className="sidebar">
       <div className="brand">
         <div className="brand-icon">
           <Layers size={18} />
         </div>
-        <div>
+        <div className="brand-text">
           <div className="brand-title">ScreenCHHIAT</div>
           <div className="brand-sub">Screen Cross-platform Hotkey Hub Input Action Toggle</div>
         </div>
@@ -62,7 +63,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             onClick={() => onSelectTab(item.id)}
           >
             {item.icon}
-            <span>{item.label}</span>
+            <span className="nav-label">{item.label}</span>
             {typeof item.badge === 'number' && <span className="nav-badge">{item.badge}</span>}
             {item.id === 'settings' && updateAvailableVersion && (
               <span className="nav-update-dot" title={`Update v${updateAvailableVersion} available`} />
@@ -71,10 +72,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
         ))}
       </nav>
 
-      <div className="sidebar-footer">
+      <div className="sidebar-footer" title={`v${version} · ${platformName} · ${ddcModeText}`}>
         <div className="sidebar-version-row">
           <span>
-            <strong>v{version}</strong> · {platformName}
+            <strong>v{version}</strong>
+            <span className="footer-detail"> · {platformName}</span>
           </span>
           {updateAvailableVersion && (
             <button
@@ -87,9 +89,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </button>
           )}
         </div>
-        <div className="muted">
-          {mockMode ? 'Demo DDC Mode (MOCK_DDC=1)' : 'Native DDC/CI Active'}
-        </div>
+        <div className="muted footer-detail">{ddcModeText}</div>
+        <span className={`ddc-dot ${mockMode ? 'mock' : ''}`} role="img" aria-label={ddcModeText} />
       </div>
     </aside>
   );

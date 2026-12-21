@@ -210,7 +210,7 @@ export const CycleManager: React.FC<CycleManagerProps> = ({
                       {monName}: {c.steps.map((s) => `${s.label} (${formatHex(s.inputCode)})`).join(' → ')}
                     </div>
                   </div>
-                  <div style={{ display: 'flex', gap: 8 }}>
+                  <div className="row-actions">
                     <button
                       type="button"
                       className="btn btn-sm"

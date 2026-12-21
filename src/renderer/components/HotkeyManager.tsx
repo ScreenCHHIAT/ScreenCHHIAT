@@ -173,7 +173,7 @@ export const HotkeyManager: React.FC<HotkeyManagerProps> = ({
                     </div>
                   </div>
 
-                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                  <div className="row-actions">
                     <button
                       type="button"
                       className="btn btn-sm"

@@ -33,14 +33,14 @@ export const InputCatalogView: React.FC = () => {
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <input
             className="input"
-            style={{ width: 220 }}
+            style={{ width: 220, maxWidth: '100%' }}
             placeholder="Search HDMI, LG, 0xD0…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
           <select
             className="select"
-            style={{ width: 190 }}
+            style={{ width: 190, maxWidth: '100%' }}
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
           >
@@ -54,6 +54,7 @@ export const InputCatalogView: React.FC = () => {
         </div>
       </div>
 
+      <div className="table-scroll">
       <table className="catalog-table">
         <thead>
           <tr>
@@ -76,6 +77,7 @@ export const InputCatalogView: React.FC = () => {
           ))}
         </tbody>
       </table>
+      </div>
     </div>
   );
 };
